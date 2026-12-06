@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anno Produktionsrechner</title>
+<style>
+  :root { --bg:#f4f1ea; --card:#fff; --ink:#2b2a27; --mut:#767268; --acc:#2f6f5e; --line:#ddd8cc; --warn:#b4531f; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.4 system-ui,sans-serif; background:var(--bg); color:var(--ink); }
+  main { max-width:960px; margin:0 auto; padding:16px; }
+  h1 { font-size:1.4rem; margin:0 0 4px; }
+  h2 { font-size:1.1rem; margin:24px 0 8px; }
+  p.sub { color:var(--mut); margin:0 0 16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px; margin-bottom:10px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:end; }
+  label { display:flex; flex-direction:column; font-size:.78rem; color:var(--mut); gap:2px; }
+  input, select { font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:#fff; color:var(--ink); min-width:0; }
+  input.num { width:80px; }
+  input.name { width:140px; }
+  button { font:inherit; padding:6px 12px; border:1px solid var(--line); border-radius:6px; background:#fff; cursor:pointer; }
+  button.primary { background:var(--acc); color:#fff; border-color:var(--acc); }
+  button.x { color:var(--warn); padding:6px 9px; }
+  .inputs { margin:8px 0 0; padding-top:8px; border-top:1px dashed var(--line); }
+  .inputs .row { margin-bottom:6px; align-items:center; }
+  .inputs small { color:var(--mut); }
+  table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  th, td { padding:8px 10px; text-align:left; border-bottom:1px solid var(--line); }
+  th { font-size:.78rem; color:var(--mut); font-weight:600; background:#faf8f3; }
+  td.n, th.n { text-align:right; font-variant-numeric:tabular-nums; }
+  td.big { font-size:1.25rem; font-weight:700; color:var(--acc); }
+  .tag { font-size:.75rem; color:var(--mut); }
+  .err { color:var(--warn); }
+  @media (max-width:600px){ th:nth-child(5), td:nth-child(5){ display:none; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Anno Produktionsrechner</h1>
+  <p class="sub">Trag deine Produkte mit Produktionszeit und Zutaten ein, wähle das Ziel – die App rechnet aus, wie viele Gebäude du von jeder Sorte brauchst.</p>
+
+  <h2>1. Ziel</h2>
+  <div class="card">
+    <div class="row">
+      <label>Produkt <select id="tProd"></select></label>
+      <label>Ziel festlegen als
+        <select id="tMode">
+          <option value="rate">Menge pro Minute</option>
+          <option value="count">Anzahl Gebäude</option>
+        </select>
+      </label>
+      <label><span id="tLabel">Pro Minute</span> <input id="tVal" class="num" type="number" min="0" step="any" value="2"></label>
+    </div>
+  </div>
+
+  <h2>2. Ergebnis</h2>
+  <div id="result"></div>
+
+  <h2>3. Produkte &amp; Rezepte</h2>
+  <div id="products"></div>
+  <button class="primary" id="addProd">+ Produkt hinzufügen</button>
+  <button id="reset">Beispiel zurücksetzen</button>
+</main>
+
+<script>
+const KEY = 'anno-rechner-v1';
+const EXAMPLE = {
+  products: [
+    { id:'p1', name:'Schwein',  building:'Schweinehof',       time:0.5, out:1, inputs:[] },
+    { id:'p2', name:'Salz',     building:'Salzgrotte',        time:0.5, out:1, inputs:[] },
+    { id:'p3', name:'Leder',    building:'Gerberei',          time:1,   out:1, inputs:[{p:'p1',amt:1},{p:'p2',amt:1}] },
+    { id:'p4', name:'Sandalen', building:'Sandalenwerkstatt', time:2,   out:1, inputs:[{p:'p3',amt:1}] }
+  ],
+  target: { p:'p4', mode:'rate', val:2 }
+};
+let S = load();
+
+function load(){
+  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.products) return s; } catch(e){}
+  return JSON.parse(JSON.stringify(EXAMPLE));
+}
+function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} }
+const byId = id => S.products.find(p => p.id === id);
+const fmt = n => (Math.round(n*100)/100).toLocaleString('de-DE');
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+// Leistung eines Gebäudes: Menge pro Minute
+const perBuilding = p => (p.time > 0 ? p.out / p.time : 0);
+
+function compute(){
+  const demand = {};            // Produkt-ID -> benötigte Menge/Min
+  let error = null;
+  const t = byId(S.target.p);
+  if (!t) return { rows:[], error:'Bitte ein Ziel-Produkt wählen.' };
+  let rate = S.target.mode === 'count' ? S.target.val * perBuilding(t) : S.target.val;
+  function walk(p, r, path){
+    if (path.includes(p.id)) { error = 'Kreislauf im Rezept: ' + p.name + ' braucht sich selbst.'; return; }
+    demand[p.id] = (demand[p.id] || 0) + r;
+    if (!(p.out > 0)) return;
+    for (const inp of p.inputs) {
+      const q = byId(inp.p);
+      if (q) walk(q, r / p.out * inp.amt, path.concat(p.id));
+    }
+  }
+  walk(t, rate, []);
+  const rows = S.products.filter(p => demand[p.id] !== undefined).map(p => {
+    const cap = perBuilding(p);
+    const exact = cap > 0 ? demand[p.id] / cap : NaN;
+    const n = Math.ceil(exact - 1e-9);
+    return { p, need:demand[p.id], exact, n, cap, util: n > 0 ? exact / n : 0, bad: !(cap > 0) };
+  });
+  return { rows, error, rate };
+}
+
+function renderResult(){
+  const { rows, error, rate } = compute();
+  const box = document.getElementById('result');
+  if (!rows.length) { box.innerHTML = '<div class="card err">' + esc(error || 'Nichts zu berechnen.') + '</div>'; return; }
+  let h = error ? '<div class="card err">' + esc(error) + '</div>' : '';
+  h += '<table><tr><th>Gebäude</th><th>Produkt</th><th class="n">Anzahl</th><th class="n">Bedarf / Min</th><th class="n">Auslastung</th></tr>';
+  // Zielprodukt oben, dann nach Tiefe sortiert (Reihenfolge der Produktliste als Näherung)
+  const order = [...rows].sort((a,b) => (b.p.id === S.target.p) - (a.p.id === S.target.p));
+  for (const r of order) {
+    h += '<tr><td>' + esc(r.p.building || r.p.name) + '</td><td>' + esc(r.p.name) + '</td>' +
+      (r.bad ? '<td class="n err" colspan="3">Produktionszeit fehlt</td>' :
+      '<td class="n big">' + r.n + '×</td><td class="n">' + fmt(r.need) + '</td><td class="n">' + Math.round(r.util*100) + ' %</td>') + '</tr>';
+  }
+  h += '</table><p class="tag">Ziel: ' + fmt(rate) + ' ' + esc(byId(S.target.p).name) + ' pro Minute. Auslastung unter 100 % heißt: das letzte Gebäude läuft nicht voll.</p>';
+  box.innerHTML = h;
+}
+
+function renderTarget(){
+  const sel = document.getElementById('tProd');
+  if (!byId(S.target.p) && S.products.length) S.target.p = S.products[S.products.length-1].id;
+  sel.innerHTML = S.products.map(p => '<option value="'+p.id+'"'+(p.id===S.target.p?' selected':'')+'>'+esc(p.name)+'</option>').join('');
+  document.getElementById('tMode').value = S.target.mode;
+  document.getElementById('tVal').value = S.target.val;
+  document.getElementById('tLabel').textContent = S.target.mode === 'count' ? 'Anzahl' : 'Pro Minute';
+}
+
+function renderProducts(){
+  const box = document.getElementById('products');
+  const opts = sel => S.products.map(q => '<option value="'+q.id+'"'+(q.id===sel?' selected':'')+'>'+esc(q.name)+'</option>').join('');
+  box.innerHTML = S.products.map(p => {
+    const ins = p.inputs.map((i,k) =>
+      '<div class="row"><select data-id="'+p.id+'" data-k="'+k+'" data-f="inp">'+opts(i.p)+'</select>' +
+      '<input class="num" type="number" min="0" step="any" value="'+i.amt+'" data-id="'+p.id+'" data-k="'+k+'" data-f="amt">' +
+      '<small>pro Durchlauf</small><button class="x" data-id="'+p.id+'" data-k="'+k+'" data-f="delIn">✕</button></div>').join('');
+    return '<div class="card"><div class="row">' +
+      '<label>Produkt <input class="name" value="'+esc(p.name)+'" data-id="'+p.id+'" data-f="name"></label>' +
+      '<label>Gebäude <input class="name" value="'+esc(p.building)+'" data-id="'+p.id+'" data-f="building"></label>' +
+      '<label>Zeit (Min) <input class="num" type="number" min="0" step="any" value="'+p.time+'" data-id="'+p.id+'" data-f="time"></label>' +
+      '<label>Ergibt <input class="num" type="number" min="0" step="any" value="'+p.out+'" data-id="'+p.id+'" data-f="out"></label>' +
+      '<button class="x" data-id="'+p.id+'" data-f="del">Löschen</button></div>' +
+      '<div class="inputs"><small>Zutaten (leer = Grundprodukt):</small>' + ins +
+      '<button data-id="'+p.id+'" data-f="addIn">+ Zutat</button></div></div>';
+  }).join('');
+}
+
+function renderAll(){ renderTarget(); renderProducts(); renderResult(); save(); }
+
+document.getElementById('products').addEventListener('input', e => {
+  const f = e.target.dataset.f; if (!f) return;
+  const p = byId(e.target.dataset.id), k = e.target.dataset.k;
+  if (f === 'time' || f === 'out') p[f] = parseFloat(e.target.value) || 0;
+  else if (f === 'amt') p.inputs[k].amt = parseFloat(e.target.value) || 0;
+  else if (f === 'building') p.building = e.target.value;
+  else if (f === 'inp') p.inputs[k].p = e.target.value;
+  else if (f === 'name') { p.name = e.target.value; return; }   // erst beim Verlassen des Feldes
+  renderResult(); save();
+});
+document.getElementById('products').addEventListener('change', e => {
+  if (e.target.dataset.f === 'name') renderAll();
+});
+document.getElementById('products').addEventListener('click', e => {
+  const f = e.target.dataset.f; if (!f || e.target.tagName !== 'BUTTON') return;
+  const p = byId(e.target.dataset.id), k = e.target.dataset.k;
+  if (f === 'addIn') p.inputs.push({ p: S.products.find(q => q.id !== p.id)?.id || p.id, amt:1 });
+  else if (f === 'delIn') p.inputs.splice(k,1);
+  else if (f === 'del') {
+    S.products = S.products.filter(q => q !== p);
+    S.products.forEach(q => q.inputs = q.inputs.filter(i => i.p !== p.id));
+  }
+  renderAll();
+});
+document.getElementById('addProd').onclick = () => {
+  S.products.push({ id:'p'+Date.now(), name:'Neues Produkt', building:'Gebäude', time:1, out:1, inputs:[] });
+  renderAll();
+};
+document.getElementById('reset').onclick = () => {
+  if (confirm('Alle Eingaben durch das Sandalen-Beispiel ersetzen?')) { S = JSON.parse(JSON.stringify(EXAMPLE)); renderAll(); }
+};
+document.getElementById('tProd').onchange = e => { S.target.p = e.target.value; renderResult(); save(); };
+document.getElementById('tMode').onchange = e => { S.target.mode = e.target.value; renderAll(); };
+document.getElementById('tVal').oninput = e => { S.target.val = parseFloat(e.target.value) || 0; renderResult(); save(); };
+
+renderAll();
+</script>
+</body>
+</html>
