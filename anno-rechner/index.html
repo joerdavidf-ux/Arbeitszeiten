@@ -87,12 +87,12 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':
 // Leistung eines Gebäudes: Menge pro Minute
 const perBuilding = p => (p.time > 0 ? p.out / p.time : 0);
 
-function compute(){
+function compute(rateOverride){
   const demand = {};            // Produkt-ID -> benötigte Menge/Min
   let error = null;
   const t = byId(S.target.p);
   if (!t) return { rows:[], error:'Bitte ein Ziel-Produkt wählen.' };
-  let rate = S.target.mode === 'count' ? S.target.val * perBuilding(t) : S.target.val;
+  let rate = rateOverride !== undefined ? rateOverride : (S.target.mode === 'count' ? S.target.val * perBuilding(t) : S.target.val);
   function walk(p, r, path){
     if (path.includes(p.id)) { error = 'Kreislauf im Rezept: ' + p.name + ' braucht sich selbst.'; return; }
     demand[p.id] = (demand[p.id] || 0) + r;
@@ -107,25 +107,48 @@ function compute(){
     const cap = perBuilding(p);
     const exact = cap > 0 ? demand[p.id] / cap : NaN;
     const n = Math.ceil(exact - 1e-9);
-    return { p, need:demand[p.id], exact, n, cap, util: n > 0 ? exact / n : 0, bad: !(cap > 0) };
+    return { p, need:demand[p.id], exact, n, cap, util: n > 0 ? exact / n : 0, surplus: n*cap - demand[p.id], bad: !(cap > 0) };
   });
   return { rows, error, rate };
 }
+
+// Kleinste Anzahl Zielgebäude, bei der ALLE Stufen ganzzahlig aufgehen (nichts läuft leer, nichts bleibt übrig)
+function findBalanced(){
+  const t = byId(S.target.p); if (!t || !(perBuilding(t) > 0)) return null;
+  for (let n = 1; n <= 500; n++) {
+    const { rows, error } = compute(n * perBuilding(t));
+    if (error || !rows.length || rows.some(r => r.bad)) return null;
+    if (rows.every(r => Math.abs(r.exact - Math.round(r.exact)) < 1e-6)) return { n, rows };
+  }
+  return null;
+}
+function useBalanced(n){ S.target.mode = 'count'; S.target.val = n; renderAll(); }
 
 function renderResult(){
   const { rows, error, rate } = compute();
   const box = document.getElementById('result');
   if (!rows.length) { box.innerHTML = '<div class="card err">' + esc(error || 'Nichts zu berechnen.') + '</div>'; return; }
   let h = error ? '<div class="card err">' + esc(error) + '</div>' : '';
-  h += '<table><tr><th>Gebäude</th><th>Produkt</th><th class="n">Anzahl</th><th class="n">Bedarf / Min</th><th class="n">Auslastung</th></tr>';
+  h += '<table><tr><th>Gebäude</th><th>Produkt</th><th class="n">Anzahl</th><th class="n">Bedarf / Min</th><th class="n">Auslastung</th><th class="n">Überschuss / Min</th></tr>';
   // Zielprodukt oben, dann nach Tiefe sortiert (Reihenfolge der Produktliste als Näherung)
   const order = [...rows].sort((a,b) => (b.p.id === S.target.p) - (a.p.id === S.target.p));
   for (const r of order) {
     h += '<tr><td>' + esc(r.p.building || r.p.name) + '</td><td>' + esc(r.p.name) + '</td>' +
-      (r.bad ? '<td class="n err" colspan="3">Produktionszeit fehlt</td>' :
-      '<td class="n big">' + r.n + '×</td><td class="n">' + fmt(r.need) + '</td><td class="n">' + Math.round(r.util*100) + ' %</td>') + '</tr>';
+      (r.bad ? '<td class="n err" colspan="4">Produktionszeit fehlt</td>' :
+      '<td class="n big">' + r.n + '×</td><td class="n">' + fmt(r.need) + '</td><td class="n">' + Math.round(r.util*100) + ' %</td><td class="n' + (r.surplus > 1e-6 ? ' err' : '') + '">' + (r.surplus > 1e-6 ? '+' + fmt(r.surplus) : '–') + '</td>') + '</tr>';
   }
   h += '</table><p class="tag">Ziel: ' + fmt(rate) + ' ' + esc(byId(S.target.p).name) + ' pro Minute. Auslastung unter 100 % heißt: das letzte Gebäude läuft nicht voll.</p>';
+  const bal = findBalanced();
+  const wasteful = rows.some(r => !r.bad && r.surplus > 1e-6);
+  if (bal) {
+    const order2 = [...bal.rows].sort((a,b) => (b.p.id === S.target.p) - (a.p.id === S.target.p));
+    h += '<div class="card" style="margin-top:12px"><b>Ohne Überschuss:</b> ' +
+      order2.map(r => '<b>' + r.n + '×</b> ' + esc(r.p.building || r.p.name)).join(', ') +
+      ' → ' + fmt(bal.n * perBuilding(byId(S.target.p))) + ' ' + esc(byId(S.target.p).name) + ' pro Minute, alles zu 100 % ausgelastet. ' +
+      (wasteful ? '<button class="primary" onclick="useBalanced(' + bal.n + ')">Übernehmen</button>' : '<span class="tag">(entspricht deiner Eingabe)</span>') + '</div>';
+  } else {
+    h += '<div class="card err" style="margin-top:12px">Keine perfekt aufgehende Kombination bis 500 Gebäude gefunden.</div>';
+  }
   box.innerHTML = h;
 }
 
