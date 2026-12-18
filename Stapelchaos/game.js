@@ -251,7 +251,7 @@ function newHover(color) {
   if (Math.abs(sx - G.lastX) < 90) sx += (sx >= G.lastX ? 1 : -1) * 110;
   sx = Math.max(-250, Math.min(250, sx));
   G.hx = G.targetX = sx; G.swayT = Math.random() * 6;
-  const ang = G.theme === 'house' && stonesCount() >= 6 && Math.random() < 0.35 ? (Math.floor(Math.random() * 6) - 3) * 15 * Math.PI / 180 : 0;
+  const ang = spec.kind === 'tri' ? Math.PI / 2 : 0;   // immer gerade/flach, Dreiecke mit der Spitze nach oben
   G.cur = { spec, angle: ang, color, preview: makeBody(spec, 0, 0, ang) };
   G.state = 'aim'; G.aimT = AIM_TIME; G.tickAt = 99;
   $('controls').classList.add('show');
@@ -267,7 +267,13 @@ function hoverY() {
 }
 function swayAmp() { return Math.min(34, 3 + stonesCount() * 1.4); }
 function hoverX() { return Math.max(-270, Math.min(270, G.hx + Math.sin(G.swayT * 1.6) * swayAmp())); }
-function rotateCur(deg) { if (G.cur && G.state === 'aim') { G.cur.angle += deg * Math.PI / 180; Body.setAngle(G.cur.preview, G.cur.angle); } }
+function rotateCur(deg) {
+  // Gedreht wird nur in Schritten, bei denen der Stein flach aufliegt (Viereck 90°, Dreieck 120°) – wie im echten Leben
+  if (!G.cur || G.state !== 'aim') return;
+  const step = G.cur.spec.kind === 'tri' ? 120 : 90;
+  G.cur.angle += Math.sign(deg) * step * Math.PI / 180;
+  Body.setAngle(G.cur.preview, G.cur.angle);
+}
 
 function drop(force) {
   if (G.state !== 'aim' || (!force && performance.now() < G.lockUntil)) return;
