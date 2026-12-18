@@ -31,8 +31,18 @@
   #timerBar{height:100%; width:100%; background:#5be37d; border-radius:0 4px 4px 0}
   #timerNum{position:absolute; left:10px; top:12px; font-weight:800; font-size:14px; background:var(--card); padding:3px 9px; border-radius:10px}
   /* Touch controls */
-  #controls{position:fixed; left:0; right:0; bottom:14px; display:none; justify-content:center; gap:14px; z-index:6}
+  #controls{position:fixed; left:0; right:0; bottom:10px; display:none; flex-direction:column; align-items:center; gap:10px; z-index:6}
   #controls.show{display:flex}
+  .crow{display:flex; gap:14px}
+  #tray{display:flex; gap:10px}
+  .card{width:92px; height:92px; border-radius:16px; background:rgba(18,20,50,.9); border:3px solid #ffffff33; position:relative; cursor:pointer;
+    color:#fff; font-family:inherit; padding:4px 2px 2px; display:flex; flex-direction:column; align-items:center; justify-content:space-between; transition:transform .12s, border-color .12s}
+  .card canvas{position:static; inset:auto; display:block; width:72px; height:58px}
+  .card span.nm{font-size:11px; font-weight:700; opacity:.9; line-height:1.1}
+  .card .tier{position:absolute; top:6px; right:6px; width:10px; height:10px; border-radius:50%}
+  .card .key{position:absolute; top:3px; left:7px; font-size:11px; font-weight:800; opacity:.55}
+  .card.sel{border-color:var(--accent); transform:translateY(-5px); box-shadow:0 0 14px #ffd23f88}
+  @media (max-width:420px){ .card{width:82px; height:86px} .card canvas{position:static; inset:auto; width:64px; height:52px} #tray{gap:8px} }
   .cbtn{width:68px; height:68px; border-radius:50%; border:none; font-size:30px; font-weight:800; color:#222;
     background:#fff; box-shadow:0 4px 0 #0005; cursor:pointer}
   .cbtn:active{transform:translateY(3px); box-shadow:0 1px 0 #0005}
@@ -90,9 +100,12 @@
 <div id="toast"></div>
 
 <div id="controls">
-  <button class="cbtn" id="rotL" aria-label="Links drehen">⟲</button>
-  <button class="cbtn" id="dropBtn">FALLEN!</button>
-  <button class="cbtn" id="rotR" aria-label="Rechts drehen">⟳</button>
+  <div class="crow">
+    <button class="cbtn" id="rotL" aria-label="Links drehen">⟲</button>
+    <button class="cbtn" id="dropBtn">FALLEN!</button>
+    <button class="cbtn" id="rotR" aria-label="Rechts drehen">⟳</button>
+  </div>
+  <div id="tray"></div>
 </div>
 
 <!-- Hauptmenü -->

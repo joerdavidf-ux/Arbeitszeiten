@@ -24,7 +24,8 @@ const LS_NAME = 'stapelchaos.name.v1';
 
 /* ---------- DOM ---------- */
 const $ = (id) => document.getElementById(id);
-const cv = $('cv'), ctx = cv.getContext('2d');
+const cv = $('cv');
+let ctx = cv.getContext('2d');
 const screens = ['menu', 'soloSetup', 'multiSetup', 'board', 'result'];
 function showScreen(id) { screens.forEach(s => $(s).classList.toggle('show', s === id)); $('topbtns').classList.toggle('show', id !== 'menu' && id !== 'soloSetup' && id !== 'multiSetup' && id !== 'board' && id !== 'result' && G.mode !== 'menu'); }
 
@@ -93,6 +94,40 @@ function pickSpec(n, theme) {
   return table[pool[0][0]]();
 }
 
+/* ---------- Auswahl (3 Steine pro Zug), Schwierigkeit steigt ---------- */
+const TIERS = {   // 1 = leicht, 2 = mittel, 3 = schwer
+  classic: { 1: ['plank', 'square', 'small'], 2: ['tall'], 3: ['tri', 'circle'] },
+  house:   { 1: ['book', 'tome', 'shoebox', 'pizza', 'pillow', 'toast'], 2: ['mug', 'can', 'phone', 'remote', 'bottle', 'cereal'], 3: ['cheese', 'roll', 'tennis', 'cookie'] },
+};
+const NAMES = { plank: 'Brett', square: 'Würfel', tall: 'Latte', small: 'Klotz', tri: 'Dreieck', circle: 'Kugel', book: 'Buch', tome: 'Dickes Buch', mug: 'Tasse', can: 'Dose',
+  pizza: 'Pizzakarton', shoebox: 'Schuhkarton', pillow: 'Kissen', remote: 'Fernbedienung', bottle: 'Flasche', cereal: 'Cornflakes', phone: 'Handy',
+  toast: 'Toast', cheese: 'Käse', roll: 'Klopapier', tennis: 'Tennisball', cookie: 'Keks' };
+const TIER_COL = { 1: '#5be37d', 2: '#ffb347', 3: '#ff5d73' };
+function tierWeights(n) {                 // [leicht, mittel, schwer]: je höher der Turm, desto weniger Leichtes
+  if (n < 3) return [1, 0, 0];
+  if (n < 6) return [0.55, 0.45, 0];
+  if (n < 9) return [0.25, 0.55, 0.2];
+  if (n < 13) return [0, 0.6, 0.4];
+  return [0, 0.35, 0.65];
+}
+function genOffers(n, theme) {
+  const table = theme === 'house' ? HSPECS : SPECS, tiers = TIERS[theme === 'house' ? 'house' : 'classic'];
+  const used = new Set(), out = [];
+  const w = tierWeights(n);
+  for (let i = 0; i < 3; i++) {
+    let t = 1, r = Math.random();
+    for (let k = 0; k < 3; k++) { if ((r -= w[k]) < 0) { t = k + 1; break; } }
+    let cand = tiers[t].filter(k => !used.has(k));
+    if (!cand.length) cand = [1, 2, 3].filter(x => w[x - 1] > 0).flatMap(x => tiers[x]).filter(k => !used.has(k));
+    if (!cand.length) cand = tiers[t];
+    const key = pick(cand); used.add(key);
+    const spec = table[key](); spec.key = key; spec.tier = t;
+    out.push(spec);
+  }
+  // erster Stein: immer breit & sicher
+  return out;
+}
+
 /* ---------- Spielzustand ---------- */
 const G = {
   mode: 'menu',          // menu | solo | multi
@@ -102,7 +137,7 @@ const G = {
   cur: null,             // Schwebestein {spec,angle,color,preview}
   hx: 0, targetX: 0,     // Schwebe-X
   camTop: -600, shake: 0,
-  settleT: 0, calmT: 0, failT: 0, collapsing: false, landed: false, landT: 0, aimT: 5,
+  settleT: 0, calmT: 0, failT: 0, collapsing: false, landed: false, landT: 0, aimT: 5, offers: [], sel: 0,
   lockUntil: 0,
   // Mehrspieler
   players: [], rounds: 3, round: 0, alive: [], turn: 0, snapAlive: [], streak: [], lastRoundStart: 0,
@@ -244,21 +279,54 @@ Matter.Events.on(engine, 'collisionStart', ev => {
 function resetTower() { G.placed = []; clearWorld(); G.camTop = -CAM_BASE * viewH; }
 
 /* ---------- Schwebestein ---------- */
+function baseAngle(spec) { return spec.kind === 'tri' ? Math.PI / 2 : 0; }   // immer gerade/flach, Dreiecke mit der Spitze nach oben
+function setCur(spec, color) {
+  const ang = baseAngle(spec);
+  G.cur = { spec, angle: ang, color, preview: makeBody(spec, 0, 0, ang) };
+}
+// Kleines Vorschaubild eines Steins für die Auswahlleiste
+function renderSpecIcon(canvas, spec, color) {
+  const dpr = 2, cw = canvas.clientWidth || 72, ch = canvas.clientHeight || 58;
+  canvas.width = cw * dpr; canvas.height = ch * dpr;
+  const b = makeBody(spec, 0, 0, baseAngle(spec));
+  const w = b.bounds.max.x - b.bounds.min.x, h = b.bounds.max.y - b.bounds.min.y;
+  const s = Math.min(1.25, (cw - 10) / w, (ch - 8) / h);
+  const saved = ctx; ctx = canvas.getContext('2d');
+  ctx.save(); ctx.scale(dpr, dpr); ctx.translate(cw / 2, ch / 2); ctx.scale(s, s);
+  drawBlock(b, spec, color, false);
+  ctx.restore(); ctx = saved;
+}
+function renderTray() {
+  const tray = $('tray'); tray.innerHTML = '';
+  G.offers.forEach((spec, i) => {
+    const card = document.createElement('button'); card.className = 'card' + (i === G.sel ? ' sel' : '');
+    card.innerHTML = `<span class="key">${i + 1}</span><span class="tier" style="background:${TIER_COL[spec.tier]}"></span><canvas></canvas><span class="nm">${NAMES[spec.key] || ''}</span>`;
+    card.addEventListener('pointerdown', e => { e.preventDefault(); selectOffer(i); });
+    tray.appendChild(card);
+    renderSpecIcon(card.querySelector('canvas'), spec, G.cur ? G.cur.color : PALETTE[i % PALETTE.length]);
+  });
+}
+function selectOffer(i) {
+  if (G.state !== 'aim' || !G.offers[i] || i === G.sel) return;
+  G.sel = i; setCur(G.offers[i], G.cur.color); sfx.turn();
+  $('tray').querySelectorAll('.card').forEach((c, k) => c.classList.toggle('sel', k === i));
+}
 function newHover(color) {
-  const spec = pickSpec(stonesCount(), G.theme);
+  G.offers = genOffers(stonesCount(), G.theme); G.sel = 0;
+  const spec = G.offers[0];
   // Zufälliger Startpunkt: nicht über dem letzten Stein, und die Maus steuert nur relativ
   let sx = (Math.random() * 2 - 1) * 230;
   if (Math.abs(sx - G.lastX) < 90) sx += (sx >= G.lastX ? 1 : -1) * 110;
   sx = Math.max(-250, Math.min(250, sx));
   G.hx = G.targetX = sx; G.swayT = Math.random() * 6;
-  const ang = spec.kind === 'tri' ? Math.PI / 2 : 0;   // immer gerade/flach, Dreiecke mit der Spitze nach oben
-  G.cur = { spec, angle: ang, color, preview: makeBody(spec, 0, 0, ang) };
+  setCur(spec, color);
   G.state = 'aim'; G.aimT = AIM_TIME; G.tickAt = 99;
   $('controls').classList.add('show');
+  renderTray();
   hint();
 }
 function hint() {
-  $('hint').textContent = G.state === 'aim' ? 'Stein startet zufällig & pendelt · Maus bewegen · Klick = fallen · Q/E = drehen' : '';
+  $('hint').textContent = G.state === 'aim' ? 'Stein unten wählen (1/2/3) · Maus bewegen · Klick = fallen · Q/E = drehen' : '';
 }
 function hoverY() {
   // Schwebehöhe passt sich Größe/Drehung des Steins an: Unterkante immer nur HOVER_DROP über der Turmspitze
@@ -507,6 +575,7 @@ window.addEventListener('keydown', e => {
   if (e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowDown') { e.preventDefault(); drop(); }
   if (e.key.toLowerCase() === 'q' || e.key === 'ArrowUp') rotateCur(-15);
   if (e.key.toLowerCase() === 'e') rotateCur(15);
+  if (e.key >= '1' && e.key <= '3') selectOffer(+e.key - 1);
 });
 window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
 
@@ -973,5 +1042,5 @@ G.camTop = -CAM_BASE * viewH;
 requestAnimationFrame(loop);
 
 // Hinweis: Spielfeld hinter dem Menü zeigt leere Plattform
-window.__stapel = { pick: pickSpec, drop, update, resolveDrop, rotateCur, startSolo, startMulti, setup, STEP };
+window.__stapel = { pick: pickSpec, genOffers, selectOffer, drop, update, resolveDrop, rotateCur, startSolo, startMulti, setup, STEP };
 })();
