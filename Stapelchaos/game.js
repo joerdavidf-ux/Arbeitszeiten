@@ -12,7 +12,7 @@ const FALL_BOTTOM = 25;                         // Unterkante tiefer als die Tis
 const TABLE_RX = 380, TABLE_RY = 80, TABLE_TH = 28;   // runder Tisch (Halbachsen, Plattendicke)
 const ROOM_ZOOM = 1.45;                         // Raum (Couch usw.) wird größer als die Steine gezeichnet
 const COLLAPSE_DIST = 35;                       // alter Stein bewegt sich so weit => Einsturz
-const HOVER_GAP = 180;                          // Abstand Schwebestein <-> Turmspitze
+const HOVER_DROP = 26;                          // so tief fällt der Stein nur noch (Abstand Unterkante Stein <-> Turmspitze)
 const STEP = 1000 / 60;
 const AIM_TIME = 10.0;                          // so lange hat man pro Zug, danach fällt der Stein automatisch
 const STAND_TIME = 2.0;                         // Turm muss nach dem Aufprall so lange stehen, dann wird er fest
@@ -252,7 +252,7 @@ function newHover(color) {
   sx = Math.max(-250, Math.min(250, sx));
   G.hx = G.targetX = sx; G.swayT = Math.random() * 6;
   const ang = G.theme === 'house' && stonesCount() >= 6 && Math.random() < 0.35 ? (Math.floor(Math.random() * 6) - 3) * 15 * Math.PI / 180 : 0;
-  G.cur = { spec, angle: ang, color, preview: makeBody(spec, 0, 0, 0) };
+  G.cur = { spec, angle: ang, color, preview: makeBody(spec, 0, 0, ang) };
   G.state = 'aim'; G.aimT = AIM_TIME; G.tickAt = 99;
   $('controls').classList.add('show');
   hint();
@@ -260,10 +260,14 @@ function newHover(color) {
 function hint() {
   $('hint').textContent = G.state === 'aim' ? 'Stein startet zufällig & pendelt · Maus bewegen · Klick = fallen · Q/E = drehen' : '';
 }
-function hoverY() { return towerTop() - HOVER_GAP; }
+function hoverY() {
+  // Schwebehöhe passt sich Größe/Drehung des Steins an: Unterkante immer nur HOVER_DROP über der Turmspitze
+  const c = G.cur, ext = c ? (c.preview.bounds.max.y - c.preview.bounds.min.y) / 2 : 30;
+  return towerTop() - ext - HOVER_DROP;
+}
 function swayAmp() { return Math.min(34, 3 + stonesCount() * 1.4); }
 function hoverX() { return Math.max(-270, Math.min(270, G.hx + Math.sin(G.swayT * 1.6) * swayAmp())); }
-function rotateCur(deg) { if (G.cur && G.state === 'aim') G.cur.angle += deg * Math.PI / 180; }
+function rotateCur(deg) { if (G.cur && G.state === 'aim') { G.cur.angle += deg * Math.PI / 180; Body.setAngle(G.cur.preview, G.cur.angle); } }
 
 function drop(force) {
   if (G.state !== 'aim' || (!force && performance.now() < G.lockUntil)) return;
