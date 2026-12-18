@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Stapelchaos</title>
+<meta name="claude:search" content="Stapelchaos ist ein Physik-Stapelspiel im Browser: Man lässt wackelige Steine mit Gesicht auf einen Turm fallen, bis er einstürzt. Im Einzelspieler zählt die Höhe mit lokaler Bestenliste, im Mehrspieler stapeln 2 bis 4 Spieler abwechselnd am selben Gerät auf einem gemeinsamen Turm. Bunter Comic-Look, ähnlich wie Tower-Stacking- und Jenga-Spiele.">
+<style>
+  :root{
+    --bg1:#1b1f4b; --bg2:#3b2a7a; --accent:#ffd23f; --ink:#fff; --card:rgba(18,20,50,.88);
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent; user-select:none; -webkit-user-select:none}
+  html,body{margin:0; height:100%; overflow:hidden; background:#12143a; color:var(--ink);
+    font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif; touch-action:none}
+  canvas{position:fixed; inset:0; width:100%; height:100%; display:block}
+
+  /* HUD */
+  #hud{position:fixed; top:0; left:0; right:0; padding:10px 12px; display:flex; gap:8px; justify-content:center;
+    flex-wrap:wrap; pointer-events:none; z-index:5}
+  .chip{background:var(--card); border:3px solid transparent; border-radius:14px; padding:6px 12px; min-width:92px;
+    text-align:center; font-weight:700; font-size:14px; line-height:1.25; transition:transform .15s, opacity .2s}
+  .chip small{display:block; font-weight:400; opacity:.8; font-size:12px}
+  .chip.active{transform:scale(1.1); box-shadow:0 0 18px currentColor}
+  .chip.out{opacity:.35; text-decoration:line-through}
+  .chip.big{font-size:18px; padding:8px 18px}
+  #roundInfo{position:fixed; top:auto; bottom:12px; left:12px; z-index:5; font-size:13px; opacity:.85; pointer-events:none;
+    background:var(--card); padding:6px 10px; border-radius:10px}
+
+  #timerWrap{position:fixed; top:0; left:0; right:0; height:8px; background:#0003; z-index:9; display:none; pointer-events:none}
+  #timerWrap.show{display:block}
+  #timerBar{height:100%; width:100%; background:#5be37d; border-radius:0 4px 4px 0}
+  #timerNum{position:absolute; left:10px; top:12px; font-weight:800; font-size:14px; background:var(--card); padding:3px 9px; border-radius:10px}
+  /* Touch controls */
+  #controls{position:fixed; left:0; right:0; bottom:10px; display:none; flex-direction:column; align-items:center; gap:10px; z-index:6}
+  #controls.show{display:flex}
+  .crow{display:flex; gap:14px}
+  #tray{display:flex; gap:10px}
+  .card{width:92px; height:92px; border-radius:16px; background:rgba(18,20,50,.9); border:3px solid #ffffff33; position:relative; cursor:pointer;
+    color:#fff; font-family:inherit; padding:4px 2px 2px; display:flex; flex-direction:column; align-items:center; justify-content:space-between; transition:transform .12s, border-color .12s}
+  .card canvas{position:static; inset:auto; display:block; width:72px; height:58px}
+  .card span.nm{font-size:11px; font-weight:700; opacity:.9; line-height:1.1}
+  .card .tier{position:absolute; top:6px; right:6px; width:10px; height:10px; border-radius:50%}
+  .card .key{position:absolute; top:3px; left:7px; font-size:11px; font-weight:800; opacity:.55}
+  .card.sel{border-color:var(--accent); transform:translateY(-5px); box-shadow:0 0 14px #ffd23f88}
+  @media (max-width:420px){ .card{width:82px; height:86px} .card canvas{position:static; inset:auto; width:64px; height:52px} #tray{gap:8px} }
+  .cbtn{width:68px; height:68px; border-radius:50%; border:none; font-size:30px; font-weight:800; color:#222;
+    background:#fff; box-shadow:0 4px 0 #0005; cursor:pointer}
+  .cbtn:active{transform:translateY(3px); box-shadow:0 1px 0 #0005}
+  #dropBtn{width:112px; border-radius:36px; background:var(--accent); font-size:20px}
+  #topbtns{position:fixed; top:10px; right:10px; z-index:8; display:none; gap:8px}
+  #topbtns.show{display:flex}
+  .tbtn{width:44px; height:44px; border-radius:12px; border:none; background:var(--card); color:#fff; font-size:20px; cursor:pointer}
+  #hint{position:fixed; top:78px; left:50%; transform:translateX(-50%); width:max-content; max-width:94vw; text-align:center; font-size:12px; color:#fff; background:rgba(20,15,40,.55); padding:4px 12px; border-radius:10px; z-index:4; pointer-events:none}
+  #hint:empty{display:none}
+
+  #toast{position:fixed; top:34%; left:0; right:0; text-align:center; font-size:clamp(26px,6vw,52px); font-weight:900;
+    text-shadow:0 4px 0 #0007; pointer-events:none; opacity:0; transform:scale(.8); transition:opacity .25s, transform .25s; z-index:7;
+    padding:0 14px}
+  #toast.show{opacity:1; transform:scale(1)}
+
+  /* Screens */
+  .screen{position:fixed; inset:0; display:none; align-items:center; justify-content:center; z-index:10;
+    background:radial-gradient(circle at 50% 30%, #3b2a7acc, #12143aee); padding:16px; overflow:auto; touch-action:pan-y}
+  .screen.show{display:flex}
+  .panel{background:var(--card); border-radius:22px; padding:24px 22px; width:min(440px,100%); text-align:center;
+    box-shadow:0 12px 40px #0008}
+  h1{margin:0 0 4px; font-size:clamp(34px,9vw,52px); letter-spacing:1px; color:var(--accent); text-shadow:0 4px 0 #0006}
+  h2{margin:0 0 10px; font-size:26px}
+  p.sub{margin:0 0 18px; opacity:.8}
+  .btn{display:block; width:100%; margin:10px 0 0; padding:14px; border:none; border-radius:14px; font-size:18px; font-weight:800;
+    background:var(--accent); color:#2b2150; cursor:pointer; box-shadow:0 4px 0 #0006; font-family:inherit}
+  .btn:active{transform:translateY(3px); box-shadow:0 1px 0 #0006}
+  .btn.alt{background:#fff}
+  .btn.ghost{background:#ffffff22; color:#fff}
+  label{display:block; text-align:left; font-size:13px; opacity:.85; margin:14px 0 4px}
+  input[type=text]{width:100%; padding:11px 12px; border-radius:10px; border:2px solid #ffffff44; background:#ffffff14; color:#fff;
+    font-size:16px; font-family:inherit; user-select:text; -webkit-user-select:text}
+  .seg{display:flex; gap:8px}
+  .seg button{flex:1; padding:11px 0; border-radius:10px; border:2px solid #ffffff44; background:#ffffff14; color:#fff; font-size:17px;
+    font-weight:800; cursor:pointer; font-family:inherit}
+  .seg button.on{background:var(--accent); color:#2b2150; border-color:var(--accent)}
+  .prow{display:flex; align-items:center; gap:10px; margin-top:8px}
+  .dot{width:22px; height:22px; border-radius:50%; flex:none}
+  table{width:100%; border-collapse:collapse; margin-top:8px; font-size:15px}
+  td,th{padding:6px 4px; text-align:left}
+  th{opacity:.7; font-weight:600; font-size:12px}
+  td.n,th.n{text-align:right}
+  tr.me td{color:var(--accent); font-weight:800}
+  .big{font-size:44px; font-weight:900; color:var(--accent); margin:6px 0}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<div id="timerWrap"><div id="timerBar"></div><span id="timerNum"></span></div>
+<div id="hud"></div>
+<div id="topbtns"><button class="tbtn" id="btnMute" aria-label="Ton">🔊</button><button class="tbtn" id="btnMenu" aria-label="Menü">☰</button></div>
+<div id="hint"></div>
+<div id="roundInfo" style="display:none"></div>
+<div id="toast"></div>
+
+<div id="controls">
+  <div class="crow">
+    <button class="cbtn" id="rotL" aria-label="Links drehen">⟲</button>
+    <button class="cbtn" id="dropBtn">FALLEN!</button>
+    <button class="cbtn" id="rotR" aria-label="Rechts drehen">⟳</button>
+  </div>
+  <div id="tray"></div>
+</div>
+
+<!-- Hauptmenü -->
+<div class="screen show" id="menu">
+  <div class="panel">
+    <h1>STAPELCHAOS</h1>
+    <p class="sub">Stapel höher als alle anderen – bis alles wackelt!</p>
+    <button class="btn" id="mSolo">Einzelspieler</button>
+    <button class="btn alt" id="mMulti">Mehrspieler (2–4)</button>
+    <button class="btn ghost" id="mBoard">Bestenliste</button>
+    <p class="sub" style="margin-top:18px;font-size:13px">Maus bewegen · Klick/Leertaste = fallen lassen · Q/E oder Mausrad = drehen</p>
+  </div>
+</div>
+
+<!-- Einzelspieler-Setup -->
+<div class="screen" id="soloSetup">
+  <div class="panel">
+    <h2>Einzelspieler</h2>
+    <p class="sub">So hoch wie möglich – bis der Turm kippt.</p>
+    <label>Modus</label>
+    <div class="seg segTheme"><button data-v="classic">Klassisch</button><button data-v="house">Haushalt</button></div>
+    <p class="sub" style="font-size:12px;margin:6px 0 0">Klassisch: bunte Bausteine · Haushalt: Bücher, Tassen, Kissen, Dosen …</p>
+    <label for="soloName">Dein Name (für die Bestenliste)</label>
+    <input type="text" id="soloName" maxlength="14" placeholder="Name">
+    <button class="btn" id="soloGo">Los geht's</button>
+    <button class="btn ghost" data-back>Zurück</button>
+  </div>
+</div>
+
+<!-- Mehrspieler-Setup -->
+<div class="screen" id="multiSetup">
+  <div class="panel">
+    <h2>Mehrspieler</h2>
+    <p class="sub">Alle stapeln auf demselben Turm. Wer ihn zum Einsturz bringt, ist raus.</p>
+    <label>Modus</label>
+    <div class="seg segTheme"><button data-v="classic">Klassisch</button><button data-v="house">Haushalt</button></div>
+    <p class="sub" style="font-size:12px;margin:6px 0 0">Klassisch: bunte Bausteine · Haushalt: Bücher, Tassen, Kissen, Dosen …</p>
+    <label>Spieleranzahl</label>
+    <div class="seg" id="segPlayers"><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button></div>
+    <div id="nameRows"></div>
+    <label>Runden</label>
+    <div class="seg" id="segRounds"><button data-v="3">3</button><button data-v="5">5</button><button data-v="7">7</button></div>
+    <button class="btn" id="multiGo">Spiel starten</button>
+    <button class="btn ghost" data-back>Zurück</button>
+  </div>
+</div>
+
+<!-- Bestenliste -->
+<div class="screen" id="board">
+  <div class="panel">
+    <h2>🏆 Bestenliste</h2>
+    <div class="seg segTheme" id="boardTheme"><button data-v="classic">Klassisch</button><button data-v="house">Haushalt</button></div>
+    <div id="boardBody"></div>
+    <button class="btn ghost" data-back>Zurück</button>
+  </div>
+</div>
+
+<!-- Ergebnis (Runde / Spiel / Game Over) -->
+<div class="screen" id="result">
+  <div class="panel">
+    <h2 id="resTitle"></h2>
+    <div id="resBody"></div>
+    <div id="resBtns"></div>
+  </div>
+</div>
+
+<script src="matter.min.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
