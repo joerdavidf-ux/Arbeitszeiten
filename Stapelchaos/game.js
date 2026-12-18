@@ -334,7 +334,7 @@ function hoverY() {
   return towerTop() - ext - HOVER_DROP;
 }
 function swayAmp() { return Math.min(34, 3 + stonesCount() * 1.4); }
-function hoverX() { return Math.max(-270, Math.min(270, G.hx + (G.dragging ? 0 : Math.sin(G.swayT * 1.6) * swayAmp()))); }
+function hoverX() { return Math.max(-270, Math.min(270, G.hx + Math.sin(G.swayT * 1.6) * swayAmp())); }
 function rotateCur(deg) {
   // Gedreht wird nur in Schritten, bei denen der Stein flach aufliegt (Viereck 90°, Dreieck 120°) – wie im echten Leben
   if (!G.cur || G.state !== 'aim') return;
@@ -564,8 +564,7 @@ cv.addEventListener('pointerdown', e => {
   if (e.button !== 0 && e.pointerType === 'mouse') return;
   const p = pointerWorld(e);
   if (!overStone(p)) return;
-  G.hx = G.targetX = hoverX();                  // aktuelle (pendelnde) Position übernehmen, kein Sprung
-  G.dragging = true; G.grabDX = p.x - G.hx;
+  G.dragging = true; G.grabDX = p.x - G.targetX;   // Pendeln läuft in der Hand weiter, kein Sprung beim Greifen
   try { cv.setPointerCapture(e.pointerId); } catch (err) {}
   cv.style.cursor = 'grabbing';
 });
@@ -576,9 +575,9 @@ cv.addEventListener('pointermove', e => {
 });
 const endDrag = (e, doDrop) => {
   if (!G.dragging) return;
-  G.dragging = false; cv.style.cursor = 'default';
+  if (doDrop) drop();                              // zuerst fallen lassen (genau an der angezeigten Stelle) ...
+  G.dragging = false; cv.style.cursor = 'default';  // ... dann den Zug-Zustand beenden
   try { cv.releasePointerCapture(e.pointerId); } catch (err) {}
-  if (doDrop) drop();
 };
 cv.addEventListener('pointerup', e => endDrag(e, true));
 cv.addEventListener('pointercancel', e => endDrag(e, false));
