@@ -14,7 +14,7 @@ const ROOM_ZOOM = 1.45;                         // Raum (Couch usw.) wird größ
 const COLLAPSE_DIST = 35;                       // alter Stein bewegt sich so weit => Einsturz
 const HOVER_GAP = 180;                          // Abstand Schwebestein <-> Turmspitze
 const STEP = 1000 / 60;
-const AIM_TIME = 5.0;                           // so lange hat man pro Zug, danach fällt der Stein automatisch
+const AIM_TIME = 10.0;                          // so lange hat man pro Zug, danach fällt der Stein automatisch
 const STAND_TIME = 2.0;                         // Turm muss nach dem Aufprall so lange stehen, dann wird er fest
 const LS_BOARD = 'stapelchaos.board.v1';           // Klassisch (alt, bleibt erhalten)
 const LS_BOARD_HOUSE = 'stapelchaos.board.house.v1';
@@ -645,11 +645,9 @@ function wallClock(cx, y) {
 const TABLE_CY = TABLE_TOP + 30;
 const TABLE_BACK = TABLE_CY - TABLE_RY;
 function drawBackground() {
-  const FLOOR_H = -6;                       // Fußleiste liegt fast direkt hinter der Tischkante
   const rs = scale * ROOM_ZOOM;
-  const camTop0 = -CAM_BASE * viewH;
-  const fg = (camTop0 - G.camTop) * scale;                         // so weit wandert der Vordergrund nach unten
-  const floorY = (TABLE_BACK - G.camTop) * scale - FLOOR_H * scale - fg * 0.4;   // Raum wandert langsamer (Parallax)
+  const floorWorld = TABLE_BACK - 70;                              // Fußleiste (Weltkoordinate): knapp hinter dem Tisch
+  const floorY = (floorWorld - G.camTop) * scale;
   // Wand
   ctx.fillStyle = '#e9ddc9'; ctx.fillRect(0, 0, W, H);
   ctx.save(); ctx.translate(W / 2, floorY); ctx.scale(rs, rs);
@@ -662,13 +660,18 @@ function drawBackground() {
   ctx.strokeStyle = '#c5a679'; ctx.lineWidth = 2;
   for (let y = 24, r = 0; y < fh; y += 28, r++) { ctx.beginPath(); ctx.moveTo(-hw, y); ctx.lineTo(hw, y); ctx.stroke(); for (let x = -hw + (r % 2) * 80; x < hw; x += 160) { ctx.beginPath(); ctx.moveTo(x, y - 28); ctx.lineTo(x, y); ctx.stroke(); } }
   rrO(-hw, -13, hw * 2, 13, 0, '#f8f2e6', 3);
+  // Teppich: liegt komplett auf dem Boden, Tisch UND Couch stehen darauf
+  const tcy = (TABLE_CY - floorWorld) / ROOM_ZOOM, rcy = tcy + 6, rry = 100, rrx = TABLE_RX / ROOM_ZOOM + 115;
+  ellO(0, rcy, rrx, rry, '#f3e8d2', 0, 4); ellO(0, rcy, rrx - 22, rry - 14, '#e3cda6', 0, 2.5); ellO(0, rcy, rrx - 46, rry - 28, '#f3e8d2', 0, 2.5);
   // Möbel + Deko (Reihenfolge: hinten nach vorn)
   const k = Math.min(1, (W / 2 / rs) / 330);     // schmale Bildschirme: Seitenmöbel rücken zur Mitte
   bigArt(300 * k, -70);
   frameArt(-205 * k, -215, 52, 66, 1);
+  ctx.save(); ctx.translate(0, 30);                // Möbel stehen etwas vor der Wand, auf dem Teppich
   bigPlant(-338 * k, 0.85); floorLamp(-262 * k);
   armchair(290 * k); bigPlant(212 * k, 0.55);
   couch(0);
+  ctx.restore();
   pendant(-44, -212); pendant(46, -166);
   // weitere Deko weiter oben (für hohe Türme): wechselnd links/rechts, immer anderes Motiv
   for (let i = 1; i < 60; i++) {
@@ -690,18 +693,7 @@ function drawBackground() {
   v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(70,40,20,0.2)');
   ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
 }
-function drawRug() {                  // der Tisch steht MITTEN auf dem Teppich (nur der Teil vor der Fußleiste ist sichtbar)
-  const cy = TABLE_CY + 14, rx = TABLE_RX + 230, ry = TABLE_RY + 74;
-  const camTop0 = -CAM_BASE * viewH, fg = (camTop0 - G.camTop) * scale;
-  const floorWorld = ((TABLE_CY - TABLE_RY) - 6) - (fg * 0.4) / scale;   // Fußleiste in Weltkoordinaten
-  ctx.save(); ctx.beginPath(); ctx.rect(-2000, floorWorld, 4000, 4000); ctx.clip();
-  ellO(0, cy, rx, ry, '#f3e8d2', 0, 4);
-  ellO(0, cy, rx - 26, ry - 18, '#e3cda6', 0, 2.5);
-  ellO(0, cy, rx - 56, ry - 36, '#f3e8d2', 0, 2.5);
-  ctx.restore();
-}
 function drawTable() {                 // Weltkoordinaten: runder Holztisch, Steine stehen direkt auf der Platte (y = 0)
-  drawRug();
   const cy = TABLE_CY, rx = TABLE_RX, ry = TABLE_RY, th = TABLE_TH;
   ctx.fillStyle = 'rgba(60,35,15,.30)'; ctx.beginPath(); ctx.ellipse(0, cy + th + 50, rx + 30, ry * 0.85, 0, 0, 7); ctx.fill();      // Schatten am Boden
   rrO(-30, cy + th, 60, 180, 6, '#7a4727', 4);                                                                                         // Standfuß
