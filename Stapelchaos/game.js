@@ -18,7 +18,7 @@ const LS_NAME = 'stapelchaos.name.v1';
 const $ = (id) => document.getElementById(id);
 const cv = $('cv'), ctx = cv.getContext('2d');
 const screens = ['menu', 'soloSetup', 'multiSetup', 'board', 'result'];
-function showScreen(id) { screens.forEach(s => $(s).classList.toggle('show', s === id)); }
+function showScreen(id) { screens.forEach(s => $(s).classList.toggle('show', s === id)); $('topbtns').classList.toggle('show', id !== 'menu' && id !== 'soloSetup' && id !== 'multiSetup' && id !== 'board' && id !== 'result' && G.mode !== 'menu'); }
 
 /* ---------- Physik ---------- */
 const engine = Engine.create({ positionIterations: 10, velocityIterations: 8 });
@@ -93,9 +93,30 @@ function towerTop() {
 }
 const stonesCount = () => G.placed.length;
 
+/* ---------- Partikel ---------- */
+const parts = [];
+function burst(x, y, color, n = 14, power = 120) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, s = power * (0.3 + Math.random());
+    parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 40, life: 0.7 + Math.random() * 0.4, t: 0, c: color, r: 2 + Math.random() * 3 });
+  }
+}
+function updateParts(dt) {
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i]; p.t += dt; if (p.t > p.life) { parts.splice(i, 1); continue; }
+    p.vy += 400 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+  }
+}
+function drawParts() {
+  for (const p of parts) { ctx.globalAlpha = 1 - p.t / p.life; ctx.fillStyle = p.c; ctx.fillRect(p.x - p.r / 2, p.y - p.r / 2, p.r, p.r); }
+  ctx.globalAlpha = 1;
+}
+
 /* ---------- Sound ---------- */
+let muted = localStorage.getItem('stapelchaos.mute') === '1';
 let actx = null;
 function tone(f, d = 0.12, type = 'square', vol = 0.06, slide = 0) {
+  if (muted) return;
   try {
     actx = actx || new (window.AudioContext || window.webkitAudioContext)();
     const o = actx.createOscillator(), g = actx.createGain();
@@ -219,10 +240,11 @@ function resolveDrop(ok) {
     const nb = G.bodies[G.bodies.length - 1];
     G.placed.push({ spec: cur.spec, x: 0, y: 0, a: 0, color: cur.color });
     G.placed.forEach((s, i) => { const b = G.bodies[i]; s.x = b.position.x; s.y = b.position.y; s.a = b.angle; });
-    sfx.ok();
+    sfx.ok(); burst(nb.position.x, nb.bounds.max.y, cur.color, 12, 90);
     if (G.mode === 'solo') afterSoloSuccess(); else afterMultiSuccess();
   } else {
     G.shake = 14; sfx.fail();
+    for (const b of G.bodies) if (b.position.y > 0 || G.collapsing) burst(b.position.x, Math.min(b.position.y, 100), b.color, 4, 160);
     rebuild();
     if (G.mode === 'solo') soloGameOver(); else afterMultiFail();
   }
@@ -355,6 +377,12 @@ function readNames() { $('nameRows').querySelectorAll('input').forEach(inp => { 
 $('segPlayers').onclick = (e) => { const v = e.target.dataset && e.target.dataset.v; if (!v) return; readNames(); setup.n = +v; renderSetup(); };
 $('segRounds').onclick = (e) => { const v = e.target.dataset && e.target.dataset.v; if (!v) return; readNames(); setup.rounds = +v; renderSetup(); };
 
+/* ---------- Mute / Menü-Buttons ---------- */
+const syncMute = () => { $('btnMute').textContent = muted ? '🔇' : '🔊'; };
+syncMute();
+$('btnMute').onclick = () => { muted = !muted; try { localStorage.setItem('stapelchaos.mute', muted ? '1' : '0'); } catch (e) {} syncMute(); };
+$('btnMenu').onclick = () => { if (G.mode !== 'menu' && confirm('Spiel abbrechen und zurück ins Menü?')) toMenu(); };
+
 /* ---------- Eingaben ---------- */
 function worldXFromClient(cx) { return Math.max(-260, Math.min(260, (cx - W / 2) / scale)); }
 cv.addEventListener('pointermove', e => { G.targetX = worldXFromClient(e.clientX); });
@@ -454,6 +482,7 @@ function frame() {
     const spec = i < G.placed.length ? G.placed[i].spec : (G.cur && G.cur.spec);
     if (spec) drawBlock(b, spec, b.color, false);
   }
+  drawParts();
   // Schwebestein
   if (G.state === 'aim' && G.cur) {
     const c = G.cur, y = hoverY();
@@ -464,6 +493,7 @@ function frame() {
     drawBlock(c.preview, c.spec, c.color, true);
   }
   ctx.restore();
+  // (Partikel werden in der Weltebene gezeichnet)
   // Höhenlinie des Rekords (Einzelspieler)
   if (G.mode === 'solo') {
     const best = loadBoard()[0];
@@ -490,6 +520,7 @@ function update(dt) {                     // dt in Sekunden (fester Schritt)
   }
   Engine.update(engine, STEP);
   if (G.state === 'settle') updateSettle(dt);
+  updateParts(dt);
   if (G.shake > 0) G.shake = Math.max(0, G.shake - 30 * dt);
   // Kamera
   const topY = towerTop();
