@@ -72,15 +72,20 @@ const HSPECS = {
   cookie:  () => ({ kind: 'circle', art: 'cookie', r: 18, fill: '#c98f4e', eyeDX: 6, eyeR: 4.5, mouth: true }),
 };
 function pickSpec(n, theme) {
+  // Schwierigkeitsstufen: anfangs nur breite, stabile Formen; Kniffliges kommt erst später
   const house = theme === 'house';
-  const pool = house
-    ? [['book', 4], ['tome', 3], ['mug', 3], ['can', 3], ['pizza', 3], ['shoebox', 3], ['pillow', 3], ['remote', 2], ['toast', 2], ['phone', 2], ['bottle', 2], ['cereal', 2]]
-    : [['plank', 5], ['square', 4], ['tall', 3], ['small', 3]];
-  if (n >= 3) pool.push([house ? 'cheese' : 'tri', 2]);
-  if (n >= 6) pool.push(house ? ['roll', 1.5] : ['circle', 1.5]);
-  if (n >= 8 && house) pool.push(['tennis', 1.5], ['cookie', 1]);
-  if (n >= 10) pool.push(house ? ['cheese', 1] : ['tri', 1], house ? ['roll', 1.5] : ['circle', 1.5]);
   const table = house ? HSPECS : SPECS;
+  let pool;
+  if (n === 0) pool = house ? [['book', 3], ['tome', 3], ['shoebox', 3], ['pizza', 1]] : [['plank', 3], ['square', 3]];   // erster Stein: sicher
+  else {
+    pool = house
+      ? [['book', 4], ['tome', 3], ['shoebox', 3], ['pizza', 2], ['pillow', 3], ['toast', 3], ['mug', 2], ['can', 2]]
+      : [['plank', 5], ['square', 4], ['small', 3]];
+    if (n >= 5) pool.push(...(house ? [['phone', 2], ['remote', 2], ['bottle', 1.5], ['cereal', 2]] : [['tall', 3]]));
+    if (n >= 8) pool.push([house ? 'cheese' : 'tri', 2]);
+    if (n >= 12) pool.push(house ? ['roll', 1.5] : ['circle', 1.5]);
+    if (n >= 15) pool.push(...(house ? [['tennis', 1.5], ['cookie', 1], ['cheese', 1]] : [['tri', 1], ['circle', 1.5]]));
+  }
   const total = pool.reduce((s, p) => s + p[1], 0);
   let r = Math.random() * total;
   for (const [k, w] of pool) { if ((r -= w) <= 0) return table[k](); }
@@ -240,7 +245,7 @@ function newHover(color) {
   if (Math.abs(sx - G.lastX) < 90) sx += (sx >= G.lastX ? 1 : -1) * 110;
   sx = Math.max(-250, Math.min(250, sx));
   G.hx = G.targetX = sx; G.swayT = Math.random() * 6;
-  const ang = G.theme === 'house' && Math.random() < 0.35 ? (Math.floor(Math.random() * 6) - 3) * 15 * Math.PI / 180 : 0;
+  const ang = G.theme === 'house' && stonesCount() >= 6 && Math.random() < 0.35 ? (Math.floor(Math.random() * 6) - 3) * 15 * Math.PI / 180 : 0;
   G.cur = { spec, angle: ang, color, preview: makeBody(spec, 0, 0, 0) };
   G.state = 'aim';
   $('controls').classList.add('show');
@@ -808,5 +813,5 @@ G.camTop = -CAM_BASE * viewH;
 requestAnimationFrame(loop);
 
 // Hinweis: Spielfeld hinter dem Menü zeigt leere Plattform
-window.__stapel = { drop, update, resolveDrop, rotateCur, startSolo, startMulti, setup, STEP };
+window.__stapel = { pick: pickSpec, drop, update, resolveDrop, rotateCur, startSolo, startMulti, setup, STEP };
 })();
