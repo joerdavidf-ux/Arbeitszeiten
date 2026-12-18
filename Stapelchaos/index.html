@@ -36,7 +36,8 @@
   #topbtns{position:fixed; top:10px; right:10px; z-index:8; display:none; gap:8px}
   #topbtns.show{display:flex}
   .tbtn{width:44px; height:44px; border-radius:12px; border:none; background:var(--card); color:#fff; font-size:20px; cursor:pointer}
-  #hint{position:fixed; top:64px; left:0; right:0; text-align:center; font-size:13px; opacity:.75; z-index:4; pointer-events:none}
+  #hint{position:fixed; top:78px; left:50%; transform:translateX(-50%); width:max-content; max-width:94vw; text-align:center; font-size:12px; color:#fff; background:rgba(20,15,40,.55); padding:4px 12px; border-radius:10px; z-index:4; pointer-events:none}
+  #hint:empty{display:none}
 
   #toast{position:fixed; top:34%; left:0; right:0; text-align:center; font-size:clamp(26px,6vw,52px); font-weight:900;
     text-shadow:0 4px 0 #0007; pointer-events:none; opacity:0; transform:scale(.8); transition:opacity .25s, transform .25s; z-index:7;
@@ -106,6 +107,9 @@
   <div class="panel">
     <h2>Einzelspieler</h2>
     <p class="sub">So hoch wie möglich – bis der Turm kippt.</p>
+    <label>Modus</label>
+    <div class="seg segTheme"><button data-v="classic">Klassisch</button><button data-v="house">Haushalt</button></div>
+    <p class="sub" style="font-size:12px;margin:6px 0 0">Klassisch: bunte Bausteine · Haushalt: Bücher, Tassen, Kissen, Dosen …</p>
     <label for="soloName">Dein Name (für die Bestenliste)</label>
     <input type="text" id="soloName" maxlength="14" placeholder="Name">
     <button class="btn" id="soloGo">Los geht's</button>
@@ -118,6 +122,9 @@
   <div class="panel">
     <h2>Mehrspieler</h2>
     <p class="sub">Alle stapeln auf demselben Turm. Wer ihn zum Einsturz bringt, ist raus.</p>
+    <label>Modus</label>
+    <div class="seg segTheme"><button data-v="classic">Klassisch</button><button data-v="house">Haushalt</button></div>
+    <p class="sub" style="font-size:12px;margin:6px 0 0">Klassisch: bunte Bausteine · Haushalt: Bücher, Tassen, Kissen, Dosen …</p>
     <label>Spieleranzahl</label>
     <div class="seg" id="segPlayers"><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button></div>
     <div id="nameRows"></div>
@@ -132,6 +139,7 @@
 <div class="screen" id="board">
   <div class="panel">
     <h2>🏆 Bestenliste</h2>
+    <div class="seg segTheme" id="boardTheme"><button data-v="classic">Klassisch</button><button data-v="house">Haushalt</button></div>
     <div id="boardBody"></div>
     <button class="btn ghost" data-back>Zurück</button>
   </div>
