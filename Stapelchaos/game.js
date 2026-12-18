@@ -6,13 +6,15 @@ const { Engine, Bodies, Body, Composite } = Matter;
 /* ---------- Konstanten ---------- */
 const PLAYER_COLORS = ['#ff5d73', '#3fb8ff', '#ffd23f', '#5be37d'];
 const PALETTE = ['#ff6b6b', '#ffa94d', '#ffd43b', '#69db7c', '#38d9a9', '#4dabf7', '#9775fa', '#f783ac'];
-const PLATFORM = { w: 200, h: 40, y: 20 };      // Holzbrett, Oberkante bei y = 0
-const TABLE_TOP = 40;                           // Tischplatte (Brett steht darauf)
+const TABLE_TOP = 0;                            // Tischplatte = Standfläche der Steine (Weltkoordinate y = 0)
 const CAM_BASE = 0.72;                          // Brett sitzt anfangs bei 72 % der Bildhöhe
-const FALL_BOTTOM = 20;                         // Unterkante unter Brett-Oberkante => abgestürzt (liegt auf dem Tisch)
+const FALL_BOTTOM = 25;                         // Unterkante tiefer als die Tischplatte => vom Tisch gefallen
+const TABLE_RX = 380, TABLE_RY = 80, TABLE_TH = 28;   // runder Tisch (Halbachsen, Plattendicke)
+const ROOM_ZOOM = 1.45;                         // Raum (Couch usw.) wird größer als die Steine gezeichnet
 const COLLAPSE_DIST = 35;                       // alter Stein bewegt sich so weit => Einsturz
 const HOVER_GAP = 180;                          // Abstand Schwebestein <-> Turmspitze
 const STEP = 1000 / 60;
+const AIM_TIME = 5.0;                           // so lange hat man pro Zug, danach fällt der Stein automatisch
 const STAND_TIME = 2.0;                         // Turm muss nach dem Aufprall so lange stehen, dann wird er fest
 const LS_BOARD = 'stapelchaos.board.v1';           // Klassisch (alt, bleibt erhalten)
 const LS_BOARD_HOUSE = 'stapelchaos.board.house.v1';
@@ -30,9 +32,8 @@ function showScreen(id) { screens.forEach(s => $(s).classList.toggle('show', s =
 const engine = Engine.create({ positionIterations: 10, velocityIterations: 8 });
 engine.gravity.y = 0.65;
 const world = engine.world;
-const platform = Bodies.rectangle(0, PLATFORM.y, PLATFORM.w, PLATFORM.h, { isStatic: true, friction: 1, frictionStatic: 1.5 });
-const table = Bodies.rectangle(0, TABLE_TOP + 100, 1060, 200, { isStatic: true, friction: 0.8, frictionStatic: 1 });
-Composite.add(world, [platform, table]);
+const table = Bodies.rectangle(0, TABLE_TOP + 100, TABLE_RX * 2, 200, { isStatic: true, friction: 0.8, frictionStatic: 1 });
+Composite.add(world, [table]);
 
 function makeBody(spec, x, y, angle) {
   const o = { friction: 0.9, frictionStatic: 1.3, restitution: 0.02, density: 0.002, slop: 0.06, frictionAir: 0.012, angle: angle || 0 };
@@ -101,7 +102,7 @@ const G = {
   cur: null,             // Schwebestein {spec,angle,color,preview}
   hx: 0, targetX: 0,     // Schwebe-X
   camTop: -600, shake: 0,
-  settleT: 0, calmT: 0, failT: 0, collapsing: false, landed: false, landT: 0,
+  settleT: 0, calmT: 0, failT: 0, collapsing: false, landed: false, landT: 0, aimT: 5,
   lockUntil: 0,
   // Mehrspieler
   players: [], rounds: 3, round: 0, alive: [], turn: 0, snapAlive: [], streak: [], lastRoundStart: 0,
@@ -231,9 +232,14 @@ function freezeTower() { for (const b of G.bodies) { Body.setVelocity(b, { x: 0,
 function thawTower() { for (const b of G.bodies) { if (!b.isStatic) continue; Body.setStatic(b, false); Body.setVelocity(b, { x: 0, y: 0 }); Body.setAngularVelocity(b, 0); } }
 // Aufprall des neuen Steins: erst jetzt fängt der Turm an zu wackeln
 Matter.Events.on(engine, 'collisionStart', ev => {
-  if (G.state !== 'settle' || G.landed) return;
+  if (G.state !== 'settle') return;
   const nb = G.bodies[G.bodies.length - 1];
-  for (const p of ev.pairs) if (p.bodyA === nb || p.bodyB === nb) { G.landed = true; G.landT = 0; thawTower(); break; }
+  for (const p of ev.pairs) {
+    if (p.bodyA !== nb && p.bodyB !== nb) continue;
+    const other = p.bodyA === nb ? p.bodyB : p.bodyA;
+    if (other === table && G.placed.length > 0) G.collapsing = true;       // am Turm vorbei auf den Tisch gefallen
+    if (!G.landed) { G.landed = true; G.landT = 0; thawTower(); }
+  }
 });
 function resetTower() { G.placed = []; clearWorld(); G.camTop = -CAM_BASE * viewH; }
 
@@ -247,7 +253,7 @@ function newHover(color) {
   G.hx = G.targetX = sx; G.swayT = Math.random() * 6;
   const ang = G.theme === 'house' && stonesCount() >= 6 && Math.random() < 0.35 ? (Math.floor(Math.random() * 6) - 3) * 15 * Math.PI / 180 : 0;
   G.cur = { spec, angle: ang, color, preview: makeBody(spec, 0, 0, 0) };
-  G.state = 'aim';
+  G.state = 'aim'; G.aimT = AIM_TIME; G.tickAt = 99;
   $('controls').classList.add('show');
   hint();
 }
@@ -259,8 +265,8 @@ function swayAmp() { return Math.min(34, 3 + stonesCount() * 1.4); }
 function hoverX() { return Math.max(-270, Math.min(270, G.hx + Math.sin(G.swayT * 1.6) * swayAmp())); }
 function rotateCur(deg) { if (G.cur && G.state === 'aim') G.cur.angle += deg * Math.PI / 180; }
 
-function drop() {
-  if (G.state !== 'aim' || performance.now() < G.lockUntil) return;
+function drop(force) {
+  if (G.state !== 'aim' || (!force && performance.now() < G.lockUntil)) return;
   const c = G.cur, hxNow = hoverX(), b = makeBody(c.spec, hxNow, hoverY(), c.angle);
   G.lastX = hxNow;
   b.color = c.color; Composite.add(world, b); G.bodies.push(b);
@@ -271,14 +277,16 @@ function drop() {
 /* ---------- Auswertung nach dem Abwurf ---------- */
 function updateSettle(dt) {
   G.settleT += dt;
-  let fell = false;
+  let fell = false, maxSp = 0;
   for (let i = 0; i < G.bodies.length; i++) {
     const b = G.bodies[i];
     if (b.bounds.max.y > FALL_BOTTOM) fell = true;
     if (i < G.placed.length) {
       const s = G.placed[i];
       if (Math.hypot(b.position.x - s.x, b.position.y - s.y) > COLLAPSE_DIST) G.collapsing = true;
+      if (Math.abs(b.angle - s.a) > 0.6) G.collapsing = true;          // alter Stein kippt weg
     }
+    maxSp = Math.max(maxSp, b.speed, Math.abs(b.angularSpeed) * 40);
   }
   if (fell || G.collapsing) {
     G.failT += dt;
@@ -287,8 +295,14 @@ function updateSettle(dt) {
   }
   if (G.landed) {
     G.landT += dt;
-    $('hint').textContent = `Turm wackelt … noch ${Math.max(0, STAND_TIME - G.landT).toFixed(1)} s`;
-    if (G.landT >= STAND_TIME) resolveDrop(true);
+    if (G.landT < STAND_TIME) {
+      $('hint').textContent = `Turm wackelt … noch ${(STAND_TIME - G.landT).toFixed(1)} s`;
+    } else {
+      // Zeit um: erst festfrieren, wenn der Turm WIRKLICH ruhig steht (nicht mitten im Fallen)
+      $('hint').textContent = 'Turm wackelt noch …';
+      G.calmT = maxSp < 0.12 ? G.calmT + dt : 0;
+      if (G.calmT >= 0.25 || G.landT > STAND_TIME + 6) resolveDrop(true);
+    }
   } else if (G.settleT > 6) resolveDrop(true);   // Sicherheitsnetz (Stein landet nirgends)
 }
 
@@ -628,38 +642,38 @@ function wallClock(cx, y) {
   ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.sin(m * Math.PI / 30) * 16, -Math.cos(m * Math.PI / 30) * 16); ctx.stroke();
   ctx.restore();
 }
-const TABLE_CY = TABLE_TOP + 30, TABLE_RX = 540, TABLE_RY = 86, TABLE_TH = 30;
+const TABLE_CY = TABLE_TOP + 30;
 const TABLE_BACK = TABLE_CY - TABLE_RY;
 function drawBackground() {
-  const FLOOR_H = 62;
+  const FLOOR_H = -6;                       // Fußleiste liegt fast direkt hinter der Tischkante
+  const rs = scale * ROOM_ZOOM;
   const camTop0 = -CAM_BASE * viewH;
   const fg = (camTop0 - G.camTop) * scale;                         // so weit wandert der Vordergrund nach unten
   const floorY = (TABLE_BACK - G.camTop) * scale - FLOOR_H * scale - fg * 0.4;   // Raum wandert langsamer (Parallax)
   // Wand
   ctx.fillStyle = '#e9ddc9'; ctx.fillRect(0, 0, W, H);
-  ctx.save(); ctx.translate(W / 2, floorY); ctx.scale(scale, scale);
-  const hw = W / 2 / scale + 40, topEdge = -floorY / scale - 30;
+  ctx.save(); ctx.translate(W / 2, floorY); ctx.scale(rs, rs);
+  const hw = W / 2 / rs + 40, topEdge = -floorY / rs - 30;
   ctx.fillStyle = 'rgba(255,255,255,.22)';
   for (let x = -hw - ((hw) % 240); x < hw; x += 240) ctx.fillRect(x, topEdge, 120, -topEdge);
   // Boden mit Dielen + Fußleiste
-  const fh = (H - floorY) / scale + 40;
+  const fh = (H - floorY) / rs + 40;
   ctx.fillStyle = '#dcc299'; ctx.fillRect(-hw, 0, hw * 2, fh);
   ctx.strokeStyle = '#c5a679'; ctx.lineWidth = 2;
   for (let y = 24, r = 0; y < fh; y += 28, r++) { ctx.beginPath(); ctx.moveTo(-hw, y); ctx.lineTo(hw, y); ctx.stroke(); for (let x = -hw + (r % 2) * 80; x < hw; x += 160) { ctx.beginPath(); ctx.moveTo(x, y - 28); ctx.lineTo(x, y); ctx.stroke(); } }
   rrO(-hw, -13, hw * 2, 13, 0, '#f8f2e6', 3);
-  // runder Teppich
-  ellO(0, 50, 330, 30, '#f3e8d2', 0, 3); ellO(0, 50, 285, 23, '#e6d3b0', 0, 2); ellO(0, 50, 230, 16, '#f3e8d2', 0, 2);
   // Möbel + Deko (Reihenfolge: hinten nach vorn)
-  bigArt(300, -90);
-  frameArt(-205, -255, 52, 66, 1);
-  bigPlant(-338, 0.85); floorLamp(-262);
-  armchair(290); bigPlant(212, 0.55);
+  const k = Math.min(1, (W / 2 / rs) / 330);     // schmale Bildschirme: Seitenmöbel rücken zur Mitte
+  bigArt(300 * k, -70);
+  frameArt(-205 * k, -215, 52, 66, 1);
+  bigPlant(-338 * k, 0.85); floorLamp(-262 * k);
+  armchair(290 * k); bigPlant(212 * k, 0.55);
   couch(0);
-  pendant(-44, -318); pendant(46, -258);
+  pendant(-44, -212); pendant(46, -166);
   // weitere Deko weiter oben (für hohe Türme): wechselnd links/rechts, immer anderes Motiv
   for (let i = 1; i < 60; i++) {
-    const y = -(420 + i * 210), sy = floorY + y * scale;
-    if (sy < -160 * scale || sy > H + 100) continue;
+    const y = -(330 + i * 190), sy = floorY + y * rs;
+    if (sy < -160 * rs || sy > H + 100) continue;
     const side = i % 2 ? 1 : -1, k = i % 5, x = side * (230 + (i % 3) * 30);
     if (k === 0) windowCurtains(x, y);
     else if (k === 1) frameArt(x - 35, y - 28, 70, 56, i % 3);
@@ -676,7 +690,18 @@ function drawBackground() {
   v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(70,40,20,0.2)');
   ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
 }
-function drawTable() {                 // Weltkoordinaten: runder Holztisch, Brett steht auf TABLE_TOP
+function drawRug() {                  // der Tisch steht MITTEN auf dem Teppich (nur der Teil vor der Fußleiste ist sichtbar)
+  const cy = TABLE_CY + 14, rx = TABLE_RX + 230, ry = TABLE_RY + 74;
+  const camTop0 = -CAM_BASE * viewH, fg = (camTop0 - G.camTop) * scale;
+  const floorWorld = ((TABLE_CY - TABLE_RY) - 6) - (fg * 0.4) / scale;   // Fußleiste in Weltkoordinaten
+  ctx.save(); ctx.beginPath(); ctx.rect(-2000, floorWorld, 4000, 4000); ctx.clip();
+  ellO(0, cy, rx, ry, '#f3e8d2', 0, 4);
+  ellO(0, cy, rx - 26, ry - 18, '#e3cda6', 0, 2.5);
+  ellO(0, cy, rx - 56, ry - 36, '#f3e8d2', 0, 2.5);
+  ctx.restore();
+}
+function drawTable() {                 // Weltkoordinaten: runder Holztisch, Steine stehen direkt auf der Platte (y = 0)
+  drawRug();
   const cy = TABLE_CY, rx = TABLE_RX, ry = TABLE_RY, th = TABLE_TH;
   ctx.fillStyle = 'rgba(60,35,15,.30)'; ctx.beginPath(); ctx.ellipse(0, cy + th + 50, rx + 30, ry * 0.85, 0, 0, 7); ctx.fill();      // Schatten am Boden
   rrO(-30, cy + th, 60, 180, 6, '#7a4727', 4);                                                                                         // Standfuß
@@ -690,7 +715,6 @@ function drawTable() {                 // Weltkoordinaten: runder Holztisch, Bre
     ctx.strokeStyle = k % 2 ? 'rgba(90,50,20,.22)' : 'rgba(255,230,190,.2)';
     ctx.beginPath(); ctx.ellipse(18 * k - 80, cy + 4, rx * (k / 9.5), ry * (k / 9.5), 0, 0, 7); ctx.stroke();
   }
-  ctx.fillStyle = 'rgba(70,35,10,.28)'; ctx.beginPath(); ctx.ellipse(6, TABLE_TOP + 8, PLATFORM.w / 2 + 14, 12, 0, 0, 7); ctx.fill();   // Schatten unter dem Brett
   drawProps();
   ctx.restore();
   ctx.beginPath(); ctx.ellipse(0, cy, rx, ry, 0, 0, 7); ctx.lineWidth = 4; ctx.strokeStyle = OUT; ctx.stroke();
@@ -698,6 +722,7 @@ function drawTable() {                 // Weltkoordinaten: runder Holztisch, Bre
 }
 function drawProps() {
   const by = TABLE_CY + 30;
+  ctx.save(); ctx.translate(30, 0);
   // Buch + Kaffeetasse links
   ctx.fillStyle = 'rgba(60,30,10,.22)'; ctx.beginPath(); ctx.ellipse(-250, by + 14, 52, 9, 0, 0, 7); ctx.fill();
   rrO(-290, by - 4, 80, 16, 3, '#5b8fb9', 2.5); rrO(-284, by - 18, 70, 14, 3, '#e8604a', 2.5);
@@ -706,6 +731,8 @@ function drawProps() {
   rrO(-168, by - 24, 34, 36, 8, '#fffaf0', 2.5); ctx.strokeStyle = OUT; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(-132, by - 8, 9, -1.3, 1.3); ctx.stroke();
   ctx.fillStyle = '#5b3a24'; ctx.beginPath(); ctx.ellipse(-151, by - 22, 15, 3.5, 0, 0, 7); ctx.fill();
   eyesAt(-151, by - 6, 6, 3, true);
+  ctx.restore();
+  ctx.save(); ctx.translate(-70, 0);
   // Vase mit Zweig rechts
   ctx.fillStyle = 'rgba(60,30,10,.22)'; ctx.beginPath(); ctx.ellipse(250, by + 18, 28, 6, 0, 0, 7); ctx.fill();
   ctx.strokeStyle = '#3f9d52'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(250, by - 10); ctx.lineTo(236, by - 66); ctx.moveTo(250, by - 10); ctx.lineTo(262, by - 72); ctx.moveTo(250, by - 10); ctx.lineTo(250, by - 80); ctx.stroke();
@@ -717,6 +744,7 @@ function drawProps() {
   ctx.lineWidth = 2.5; ctx.strokeStyle = OUT; ctx.lineJoin = 'round';
   ctx.fillStyle = 'rgba(200,232,250,.85)'; ctx.beginPath(); ctx.moveTo(324, by - 46); ctx.lineTo(356, by - 46); ctx.lineTo(351, by + 14); ctx.lineTo(329, by + 14); ctx.closePath(); ctx.fill(); ctx.stroke();
   ctx.fillStyle = 'rgba(70,160,230,.75)'; ctx.beginPath(); ctx.moveTo(326, by - 22); ctx.lineTo(354, by - 22); ctx.lineTo(351, by + 14); ctx.lineTo(329, by + 14); ctx.closePath(); ctx.fill();
+  ctx.restore();
 }
 function path(b) {
   const v = b.vertices; ctx.beginPath(); ctx.moveTo(v[0].x, v[0].y);
@@ -852,7 +880,18 @@ function drawBlock(b, spec, color, ghost) {
   ctx.globalAlpha = 1;
   drawFace(b, spec, ghost);
 }
+function updateTimerUI() {
+  const wrap = $('timerWrap');
+  const on = G.state === 'aim' && G.mode !== 'menu';
+  wrap.classList.toggle('show', on);
+  if (!on) return;
+  const f = Math.max(0, G.aimT / AIM_TIME);
+  const bar = $('timerBar'); bar.style.width = (f * 100).toFixed(1) + '%';
+  bar.style.background = G.aimT <= 2 ? '#ff5d73' : G.aimT <= 3.5 ? '#ffb347' : '#5be37d';
+  $('timerNum').textContent = Math.max(0, G.aimT).toFixed(1) + ' s';
+}
 function frame() {
+  updateTimerUI();
   // Hintergrund (Bildschirmkoordinaten, mit DPR skaliert)
   ctx.save(); ctx.scale(DPR, DPR); drawBackground(); ctx.restore();
   ctx.save();
@@ -862,14 +901,6 @@ function frame() {
   ctx.scale(scale, scale);
 
   drawTable();
-  // Holzbrett als Standfläche
-  const pw = PLATFORM.w, ph = PLATFORM.h;
-  const bg = ctx.createLinearGradient(0, 0, 0, ph);
-  bg.addColorStop(0, '#f0cc94'); bg.addColorStop(0.18, '#d9a566'); bg.addColorStop(1, '#a8723c');
-  ctx.fillStyle = bg; ctx.strokeStyle = '#5a3515'; ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.roundRect(-pw / 2, 0, pw, ph, 8); ctx.fill(); ctx.stroke();
-  ctx.strokeStyle = 'rgba(90,50,20,0.25)'; ctx.lineWidth = 1.5;
-  for (let k = 1; k < 4; k++) { ctx.beginPath(); ctx.moveTo(-pw / 2 + 10, k * 9 + 6); ctx.lineTo(pw / 2 - 10, k * 9 + 6 + (k % 2 ? 2 : -2)); ctx.stroke(); }
 
   // Steine
   for (let i = 0; i < G.bodies.length; i++) {
@@ -914,6 +945,12 @@ function update(dt) {                     // dt in Sekunden (fester Schritt)
     G.targetX = Math.max(-260, Math.min(260, G.targetX));
     G.hx += (G.targetX - G.hx) * 0.35;
     G.swayT += dt;
+    if (performance.now() >= G.lockUntil) {                       // Zug-Timer läuft erst, wenn der Stein bedienbar ist
+      G.aimT -= dt;
+      const s = Math.ceil(G.aimT);
+      if (G.aimT <= 3 && s !== G.tickAt && s > 0) { G.tickAt = s; tone(880, 0.05, 'square', 0.04); }
+      if (G.aimT <= 0) { toast('Zeit um!', 700, '#ff5d73'); drop(true); }
+    }
   }
   Engine.update(engine, STEP);
   if (G.state === 'settle') updateSettle(dt);
