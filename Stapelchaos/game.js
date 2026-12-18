@@ -50,8 +50,8 @@ const SPECS = {
   square: () => ({ kind: 'square', w: 56,  h: 56, eyeDX: 11, eyeR: 6, mouth: true }),
   tall:   () => ({ kind: 'tall',   w: 30,  h: 92, eyeDX: 6,  eyeR: 5, mouth: true }),
   small:  () => ({ kind: 'small',  w: 46,  h: 30, eyeDX: 9,  eyeR: 5 }),
-  tri:    () => ({ kind: 'tri',    r: 44,  eyeDX: 9, eyeR: 5, eyeDY: 4, mouth: true }),
-  circle: () => ({ kind: 'circle', r: 25,  eyeDX: 9, eyeR: 6, mouth: true }),
+  pole:   () => ({ kind: 'pole',   w: 22,  h: 110, eyeDX: 4, eyeR: 3.5, eyeDY: -10, mouth: true }),
+  strip:  () => ({ kind: 'strip',  w: 150, h: 14,  eyeDX: 14, eyeR: 3 }),
 };
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 const COV = ['#c0392b', '#2e86c1', '#27ae60', '#8e44ad', '#e67e22', '#16a085', '#d4a017'];
@@ -68,40 +68,19 @@ const HSPECS = {
   cereal:  () => ({ kind: 'rect', art: 'cereal', w: 46, h: 82, fill: pick(['#e74c3c', '#3498db', '#f39c12']), eyeDX: 9, eyeR: 5, eyeDY: -8, mouth: true }),
   phone:   () => ({ kind: 'rect', art: 'phone', w: 34, h: 64, fill: '#1d1f27', eyeDX: 7, eyeR: 4.5, eyeDY: -4, mouth: true }),
   toast:   () => ({ kind: 'rect', art: 'toast', w: 52, h: 52, fill: '#c68642', eyeDX: 11, eyeR: 5.5, mouth: true }),
-  cheese:  () => ({ kind: 'tri', art: 'cheese', r: 42, fill: '#f6c744', eyeDX: 8, eyeR: 5, eyeDY: 0, mouth: true }),
-  roll:    () => ({ kind: 'circle', art: 'roll', r: 23, fill: '#f5f5f0', eyeDX: 11, eyeR: 5.5 }),
-  tennis:  () => ({ kind: 'circle', art: 'tennis', r: 18, fill: '#d4e82a', eyeDX: 6, eyeR: 4.5 }),
-  cookie:  () => ({ kind: 'circle', art: 'cookie', r: 18, fill: '#c98f4e', eyeDX: 6, eyeR: 4.5, mouth: true }),
+  baguette:() => ({ kind: 'rect', art: 'baguette', w: 150, h: 20, fill: '#d9a05b', eyeDX: 16, eyeR: 3.5 }),
+  candle:  () => ({ kind: 'rect', art: 'candle', w: 20, h: 84, fill: '#fff3d0', eyeDX: 5, eyeR: 3.5, eyeDY: -6 }),
 };
-function pickSpec(n, theme) {
-  // Schwierigkeitsstufen: anfangs nur breite, stabile Formen; Kniffliges kommt erst später
-  const house = theme === 'house';
-  const table = house ? HSPECS : SPECS;
-  let pool;
-  if (n === 0) pool = house ? [['book', 3], ['tome', 3], ['shoebox', 3], ['pizza', 1]] : [['plank', 3], ['square', 3]];   // erster Stein: sicher
-  else {
-    pool = house
-      ? [['book', 4], ['tome', 3], ['shoebox', 3], ['pizza', 2], ['pillow', 3], ['toast', 3], ['mug', 2], ['can', 2]]
-      : [['plank', 5], ['square', 4], ['small', 3]];
-    if (n >= 5) pool.push(...(house ? [['phone', 2], ['remote', 2], ['bottle', 1.5], ['cereal', 2]] : [['tall', 3]]));
-    if (n >= 8) pool.push([house ? 'cheese' : 'tri', 2]);
-    if (n >= 12) pool.push(house ? ['roll', 1.5] : ['circle', 1.5]);
-    if (n >= 15) pool.push(...(house ? [['tennis', 1.5], ['cookie', 1], ['cheese', 1]] : [['tri', 1], ['circle', 1.5]]));
-  }
-  const total = pool.reduce((s, p) => s + p[1], 0);
-  let r = Math.random() * total;
-  for (const [k, w] of pool) { if ((r -= w) <= 0) return table[k](); }
-  return table[pool[0][0]]();
-}
+function pickSpec(n, theme) { return genOffers(n, theme)[0]; }
 
 /* ---------- Auswahl (3 Steine pro Zug), Schwierigkeit steigt ---------- */
-const TIERS = {   // 1 = leicht, 2 = mittel, 3 = schwer
-  classic: { 1: ['plank', 'square', 'small'], 2: ['tall'], 3: ['tri', 'circle'] },
-  house:   { 1: ['book', 'tome', 'shoebox', 'pizza', 'pillow', 'toast'], 2: ['mug', 'can', 'phone', 'remote', 'bottle', 'cereal'], 3: ['cheese', 'roll', 'tennis', 'cookie'] },
+const TIERS = {   // 1 = leicht, 2 = mittel, 3 = schwer (nur eckige Formen: keine Kugeln, keine Dreiecke)
+  classic: { 1: ['plank', 'square'], 2: ['small', 'tall'], 3: ['pole', 'strip'] },
+  house:   { 1: ['book', 'tome', 'shoebox', 'pizza', 'pillow', 'toast'], 2: ['mug', 'can', 'phone', 'remote'], 3: ['bottle', 'cereal', 'baguette', 'candle'] },
 };
-const NAMES = { plank: 'Brett', square: 'Würfel', tall: 'Latte', small: 'Klotz', tri: 'Dreieck', circle: 'Kugel', book: 'Buch', tome: 'Dickes Buch', mug: 'Tasse', can: 'Dose',
+const NAMES = { plank: 'Brett', square: 'Würfel', tall: 'Latte', small: 'Klotz', pole: 'Stab', strip: 'Leiste', baguette: 'Baguette', candle: 'Kerze', book: 'Buch', tome: 'Dickes Buch', mug: 'Tasse', can: 'Dose',
   pizza: 'Pizzakarton', shoebox: 'Schuhkarton', pillow: 'Kissen', remote: 'Fernbedienung', bottle: 'Flasche', cereal: 'Cornflakes', phone: 'Handy',
-  toast: 'Toast', cheese: 'Käse', roll: 'Klopapier', tennis: 'Tennisball', cookie: 'Keks' };
+  toast: 'Toast' };
 const TIER_COL = { 1: '#5be37d', 2: '#ffb347', 3: '#ff5d73' };
 function tierWeights(n) {                 // [leicht, mittel, schwer]: je höher der Turm, desto weniger Leichtes
   if (n < 3) return [1, 0, 0];
@@ -929,6 +908,16 @@ function drawArt(b, spec, outline, lw) {
       ctx.fillStyle = g; rr(-w / 2 + 3, -h / 2 + 7, w - 6, h - 14, 3); ctx.fill();
       ctx.fillStyle = '#111'; rr(-5, -h / 2 + 2, 10, 3, 1.5); ctx.fill();
       break; }
+    case 'baguette':
+      rr(-w / 2, -h / 2, w, h, 9); fillStroke();
+      ctx.strokeStyle = '#b9783a'; ctx.lineWidth = 2.5; for (let x = -w / 2 + 20; x < w / 2 - 10; x += 22) { ctx.beginPath(); ctx.moveTo(x, -h / 2 + 4); ctx.lineTo(x + 8, h / 2 - 4); ctx.stroke(); }
+      break;
+    case 'candle':
+      rr(-w / 2, -h / 2, w, h, 3); fillStroke();
+      ctx.fillStyle = '#ffe28a'; ctx.beginPath(); ctx.moveTo(-w / 2 + 1, -h / 2 + 1); ctx.lineTo(w / 2 - 1, -h / 2 + 1); ctx.lineTo(w / 2 - 1, -h / 2 + 9); ctx.quadraticCurveTo(w / 4, -h / 2 + 14, 0, -h / 2 + 8); ctx.quadraticCurveTo(-w / 4, -h / 2 + 14, -w / 2 + 1, -h / 2 + 9); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = OUT; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, -h / 2); ctx.lineTo(0, -h / 2 - 7); ctx.stroke();
+      ctx.fillStyle = '#ff9f1c'; ctx.beginPath(); ctx.ellipse(0, -h / 2 - 12, 4.5, 7, 0, 0, 7); ctx.fill(); ctx.stroke();
+      break;
     case 'toast':
       rr(-w / 2, -h / 2, w, h, 12); fillStroke();
       ctx.fillStyle = '#f3d9a0'; rr(-w / 2 + 5, -h / 2 + 5, w - 10, h - 10, 8); ctx.fill();
