@@ -13,7 +13,7 @@ const FALL_BOTTOM = 20;                         // Unterkante unter Brett-Oberka
 const COLLAPSE_DIST = 35;                       // alter Stein bewegt sich so weit => Einsturz
 const HOVER_GAP = 180;                          // Abstand Schwebestein <-> Turmspitze
 const STEP = 1000 / 60;
-const STAND_TIME = 3.0;                         // Turm muss nach dem Aufprall so lange stehen, dann wird er fest
+const STAND_TIME = 2.0;                         // Turm muss nach dem Aufprall so lange stehen, dann wird er fest
 const LS_BOARD = 'stapelchaos.board.v1';           // Klassisch (alt, bleibt erhalten)
 const LS_BOARD_HOUSE = 'stapelchaos.board.house.v1';
 const LS_THEME = 'stapelchaos.theme.v1';
