@@ -13,6 +13,7 @@ const FALL_BOTTOM = 20;                         // Unterkante unter Brett-Oberka
 const COLLAPSE_DIST = 35;                       // alter Stein bewegt sich so weit => Einsturz
 const HOVER_GAP = 180;                          // Abstand Schwebestein <-> Turmspitze
 const STEP = 1000 / 60;
+const STAND_TIME = 3.0;                         // Turm muss nach dem Aufprall so lange stehen, dann wird er fest
 const LS_BOARD = 'stapelchaos.board.v1';           // Klassisch (alt, bleibt erhalten)
 const LS_BOARD_HOUSE = 'stapelchaos.board.house.v1';
 const LS_THEME = 'stapelchaos.theme.v1';
@@ -34,7 +35,7 @@ const table = Bodies.rectangle(0, TABLE_TOP + 100, 8000, 200, { isStatic: true, 
 Composite.add(world, [platform, table]);
 
 function makeBody(spec, x, y, angle) {
-  const o = { friction: 0.9, frictionStatic: 1.3, restitution: 0.02, density: 0.002, slop: 0.02, angle: angle || 0 };
+  const o = { friction: 0.9, frictionStatic: 1.3, restitution: 0.02, density: 0.002, slop: 0.06, frictionAir: 0.012, angle: angle || 0 };
   let b;
   if (spec.kind === 'tri') b = Bodies.polygon(x, y, 3, spec.r, o);
   else if (spec.kind === 'circle') b = Bodies.circle(x, y, spec.r, o);
@@ -95,7 +96,7 @@ const G = {
   cur: null,             // Schwebestein {spec,angle,color,preview}
   hx: 0, targetX: 0,     // Schwebe-X
   camTop: -600, shake: 0,
-  settleT: 0, calmT: 0, failT: 0, collapsing: false,
+  settleT: 0, calmT: 0, failT: 0, collapsing: false, landed: false, landT: 0,
   lockUntil: 0,
   // Mehrspieler
   players: [], rounds: 3, round: 0, alive: [], turn: 0, snapAlive: [], streak: [], lastRoundStart: 0,
@@ -217,7 +218,18 @@ function rebuild() {
     const b = makeBody(s.spec, s.x, s.y, s.a); b.color = s.color;
     Composite.add(world, b); G.bodies.push(b);
   }
+  freezeTower();
 }
+// Ist der Turm zur Ruhe gekommen, wird er eingefroren (statisch), bis der nächste Stein fällt.
+// So kann er nicht mehr von allein wegdriften oder umkippen.
+function freezeTower() { for (const b of G.bodies) { Body.setVelocity(b, { x: 0, y: 0 }); Body.setAngularVelocity(b, 0); Body.setStatic(b, true); } }
+function thawTower() { for (const b of G.bodies) { if (!b.isStatic) continue; Body.setStatic(b, false); Body.setVelocity(b, { x: 0, y: 0 }); Body.setAngularVelocity(b, 0); } }
+// Aufprall des neuen Steins: erst jetzt fängt der Turm an zu wackeln
+Matter.Events.on(engine, 'collisionStart', ev => {
+  if (G.state !== 'settle' || G.landed) return;
+  const nb = G.bodies[G.bodies.length - 1];
+  for (const p of ev.pairs) if (p.bodyA === nb || p.bodyB === nb) { G.landed = true; G.landT = 0; thawTower(); break; }
+});
 function resetTower() { G.placed = []; clearWorld(); G.camTop = -CAM_BASE * viewH; }
 
 /* ---------- Schwebestein ---------- */
@@ -238,8 +250,8 @@ function hint() {
   $('hint').textContent = G.state === 'aim' ? 'Stein startet zufällig & pendelt · Maus bewegen · Klick = fallen · Q/E = drehen' : '';
 }
 function hoverY() { return towerTop() - HOVER_GAP; }
-function swayAmp() { return Math.min(70, 6 + stonesCount() * 3); }
-function hoverX() { return Math.max(-270, Math.min(270, G.hx + Math.sin(G.swayT * 1.9) * swayAmp())); }
+function swayAmp() { return Math.min(34, 3 + stonesCount() * 1.4); }
+function hoverX() { return Math.max(-270, Math.min(270, G.hx + Math.sin(G.swayT * 1.6) * swayAmp())); }
 function rotateCur(deg) { if (G.cur && G.state === 'aim') G.cur.angle += deg * Math.PI / 180; }
 
 function drop() {
@@ -247,14 +259,14 @@ function drop() {
   const c = G.cur, hxNow = hoverX(), b = makeBody(c.spec, hxNow, hoverY(), c.angle);
   G.lastX = hxNow;
   b.color = c.color; Composite.add(world, b); G.bodies.push(b);
-  G.state = 'settle'; G.settleT = 0; G.calmT = 0; G.failT = 0; G.collapsing = false;
+  G.state = 'settle'; G.settleT = 0; G.calmT = 0; G.failT = 0; G.collapsing = false; G.landed = false; G.landT = 0;
   $('controls').classList.remove('show'); hint(); sfx.drop();
 }
 
 /* ---------- Auswertung nach dem Abwurf ---------- */
 function updateSettle(dt) {
   G.settleT += dt;
-  let fell = false, maxSp = 0;
+  let fell = false;
   for (let i = 0; i < G.bodies.length; i++) {
     const b = G.bodies[i];
     if (b.bounds.max.y > FALL_BOTTOM) fell = true;
@@ -262,17 +274,17 @@ function updateSettle(dt) {
       const s = G.placed[i];
       if (Math.hypot(b.position.x - s.x, b.position.y - s.y) > COLLAPSE_DIST) G.collapsing = true;
     }
-    maxSp = Math.max(maxSp, b.speed, Math.abs(b.angularSpeed) * 40);
   }
   if (fell || G.collapsing) {
     G.failT += dt;
-    if (G.failT > 0.9) resolveDrop(false);
+    if (G.failT > 0.6) resolveDrop(false);
     return;
   }
-  if (G.settleT > 0.5) {
-    G.calmT = maxSp < 0.12 ? G.calmT + dt : 0;
-    if (G.calmT > 0.5 || G.settleT > 9) resolveDrop(true);
-  }
+  if (G.landed) {
+    G.landT += dt;
+    $('hint').textContent = `Turm wackelt … noch ${Math.max(0, STAND_TIME - G.landT).toFixed(1)} s`;
+    if (G.landT >= STAND_TIME) resolveDrop(true);
+  } else if (G.settleT > 6) resolveDrop(true);   // Sicherheitsnetz (Stein landet nirgends)
 }
 
 function resolveDrop(ok) {
@@ -281,6 +293,7 @@ function resolveDrop(ok) {
     const nb = G.bodies[G.bodies.length - 1];
     G.placed.push({ spec: cur.spec, x: 0, y: 0, a: 0, color: cur.color });
     G.placed.forEach((s, i) => { const b = G.bodies[i]; s.x = b.position.x; s.y = b.position.y; s.a = b.angle; });
+    freezeTower();
     sfx.ok(); burst(nb.position.x, nb.bounds.max.y, cur.color, 12, 90);
     if (G.mode === 'solo') afterSoloSuccess(); else afterMultiSuccess();
   } else {
@@ -302,7 +315,7 @@ function startSolo() {
 function afterSoloSuccess() {
   renderHUD();
   newHover(PALETTE[stonesCount() % PALETTE.length]);
-  G.lockUntil = performance.now() + 150;
+  G.lockUntil = performance.now() + 60;
 }
 function soloGameOver() {
   G.state = 'pause'; G.cur = null; $('controls').classList.remove('show');
@@ -339,7 +352,7 @@ function startRound() {
 }
 function beginTurn(prefix) {
   const pi = G.alive[G.turn], p = G.players[pi];
-  G.lockUntil = performance.now() + 700;
+  G.lockUntil = performance.now() + 450;
   newHover(p.color); renderHUD(); sfx.turn();
   const solo = G.alive.length === 1 && G.snapAlive.length === 1;
   toast((prefix ? prefix + ' · ' : '') + (solo ? `${p.name}: letzter Mann!` : `${p.name} ist dran`), 1400, p.color);
@@ -364,7 +377,7 @@ function afterMultiFail() {
   if (G.turn >= G.alive.length) G.turn = 0;
   renderHUD();
   toast(`${p.name} ist raus! 💥`, 1300, p.color);
-  setTimeout(() => { if (G.mode === 'multi' && G.state === 'pause') beginTurn(); }, 1100);
+  setTimeout(() => { if (G.mode === 'multi' && G.state === 'pause') beginTurn(); }, 800);
   G.state = 'pause'; G.cur = null; $('controls').classList.remove('show');
 }
 function endRound(winner) {
