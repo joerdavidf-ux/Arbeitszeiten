@@ -137,7 +137,7 @@ const G = {
   cur: null,             // Schwebestein {spec,angle,color,preview}
   hx: 0, targetX: 0,     // Schwebe-X
   camTop: -600, shake: 0,
-  settleT: 0, calmT: 0, failT: 0, collapsing: false, landed: false, landT: 0, aimT: 5, offers: [], sel: 0,
+  settleT: 0, calmT: 0, failT: 0, collapsing: false, landed: false, landT: 0, aimT: 5, dragging: false, grabDX: 0, offers: [], sel: 0,
   lockUntil: 0,
   // Mehrspieler
   players: [], rounds: 3, round: 0, alive: [], turn: 0, snapAlive: [], streak: [], lastRoundStart: 0,
@@ -326,7 +326,7 @@ function newHover(color) {
   hint();
 }
 function hint() {
-  $('hint').textContent = G.state === 'aim' ? 'Stein unten wählen (1/2/3) · Maus bewegen · Klick = fallen · Q/E = drehen' : '';
+  $('hint').textContent = G.state === 'aim' ? 'Stein anfassen & ziehen · Loslassen = fallen · Auswahl 1/2/3 · Q/E = drehen' : '';
 }
 function hoverY() {
   // Schwebehöhe passt sich Größe/Drehung des Steins an: Unterkante immer nur HOVER_DROP über der Turmspitze
@@ -334,7 +334,7 @@ function hoverY() {
   return towerTop() - ext - HOVER_DROP;
 }
 function swayAmp() { return Math.min(34, 3 + stonesCount() * 1.4); }
-function hoverX() { return Math.max(-270, Math.min(270, G.hx + Math.sin(G.swayT * 1.6) * swayAmp())); }
+function hoverX() { return Math.max(-270, Math.min(270, G.hx + (G.dragging ? 0 : Math.sin(G.swayT * 1.6) * swayAmp()))); }
 function rotateCur(deg) {
   // Gedreht wird nur in Schritten, bei denen der Stein flach aufliegt (Viereck 90°, Dreieck 120°) – wie im echten Leben
   if (!G.cur || G.state !== 'aim') return;
@@ -348,7 +348,7 @@ function drop(force) {
   const c = G.cur, hxNow = hoverX(), b = makeBody(c.spec, hxNow, hoverY(), c.angle);
   G.lastX = hxNow;
   b.color = c.color; Composite.add(world, b); G.bodies.push(b);
-  G.state = 'settle'; G.settleT = 0; G.calmT = 0; G.failT = 0; G.collapsing = false; G.landed = false; G.landT = 0;
+  G.dragging = false; G.state = 'settle'; G.settleT = 0; G.calmT = 0; G.failT = 0; G.collapsing = false; G.landed = false; G.landT = 0;
   $('controls').classList.remove('show'); hint(); sfx.drop();
 }
 
@@ -552,17 +552,36 @@ $('btnMenu').onclick = () => {
 
 /* ---------- Eingaben ---------- */
 function worldXFromClient(cx) { return Math.max(-260, Math.min(260, (cx - W / 2) / scale)); }
-let prevPtrX = null;
-cv.addEventListener('pointermove', e => {
-  if (prevPtrX !== null) G.targetX = Math.max(-260, Math.min(260, G.targetX + (e.clientX - prevPtrX) / scale));
-  prevPtrX = e.clientX;
-});
-cv.addEventListener('pointerleave', () => { prevPtrX = null; });
+// Stein anklicken/anfassen und ziehen, beim Loslassen fällt er. Pointer-Capture: Bewegung zählt auch außerhalb des Fensters.
+const pointerWorld = (e) => ({ x: (e.clientX - W / 2) / scale, y: e.clientY / scale + G.camTop });
+function overStone(p) {
+  if (G.state !== 'aim' || !G.cur) return false;
+  const bd = G.cur.preview.bounds, hw = (bd.max.x - bd.min.x) / 2 + 40, hh = (bd.max.y - bd.min.y) / 2 + 40;
+  return Math.abs(p.x - hoverX()) < hw && Math.abs(p.y - hoverY()) < hh;
+}
 cv.addEventListener('pointerdown', e => {
-  prevPtrX = e.clientX;
-  if (e.pointerType === 'mouse' && e.button === 0) drop();
-  if (e.pointerType === 'mouse' && e.button === 2) rotateCur(15);
+  if (e.pointerType === 'mouse' && e.button === 2) { rotateCur(15); return; }
+  if (e.button !== 0 && e.pointerType === 'mouse') return;
+  const p = pointerWorld(e);
+  if (!overStone(p)) return;
+  G.hx = G.targetX = hoverX();                  // aktuelle (pendelnde) Position übernehmen, kein Sprung
+  G.dragging = true; G.grabDX = p.x - G.hx;
+  try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+  cv.style.cursor = 'grabbing';
 });
+cv.addEventListener('pointermove', e => {
+  const p = pointerWorld(e);
+  if (G.dragging) G.targetX = Math.max(-260, Math.min(260, p.x - G.grabDX));
+  else cv.style.cursor = overStone(p) ? 'grab' : 'default';
+});
+const endDrag = (e, doDrop) => {
+  if (!G.dragging) return;
+  G.dragging = false; cv.style.cursor = 'default';
+  try { cv.releasePointerCapture(e.pointerId); } catch (err) {}
+  if (doDrop) drop();
+};
+cv.addEventListener('pointerup', e => endDrag(e, true));
+cv.addEventListener('pointercancel', e => endDrag(e, false));
 cv.addEventListener('contextmenu', e => e.preventDefault());
 cv.addEventListener('wheel', e => { rotateCur(e.deltaY > 0 ? 15 : -15); e.preventDefault(); }, { passive: false });
 $('rotL').addEventListener('pointerdown', e => { e.preventDefault(); rotateCur(-15); });
