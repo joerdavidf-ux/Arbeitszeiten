@@ -381,7 +381,12 @@ $('segRounds').onclick = (e) => { const v = e.target.dataset && e.target.dataset
 const syncMute = () => { $('btnMute').textContent = muted ? '🔇' : '🔊'; };
 syncMute();
 $('btnMute').onclick = () => { muted = !muted; try { localStorage.setItem('stapelchaos.mute', muted ? '1' : '0'); } catch (e) {} syncMute(); };
-$('btnMenu').onclick = () => { if (G.mode !== 'menu' && confirm('Spiel abbrechen und zurück ins Menü?')) toMenu(); };
+let menuArm = 0;
+$('btnMenu').onclick = () => {
+  if (G.mode === 'menu') return;
+  if (performance.now() < menuArm) { menuArm = 0; toMenu(); return; }
+  menuArm = performance.now() + 2500; toast('Nochmal ☰ tippen = Spiel abbrechen', 2000);
+};
 
 /* ---------- Eingaben ---------- */
 function worldXFromClient(cx) { return Math.max(-260, Math.min(260, (cx - W / 2) / scale)); }
