@@ -24,7 +24,9 @@ public class ImbissGame : MonoBehaviour
 
     State state = State.Menu;
     Transform player;
-    Transform carryVisual;
+    GameObject[] carryItems;
+    Transform[] playerJoints;
+    void ShowCarry(int t) { for (int i = 0; i < 3; i++) carryItems[i].SetActive(i == t); }
     int carrying = -1;
     Vector3 velocity;
     readonly List<Customer> customers = new List<Customer>();
@@ -59,6 +61,118 @@ public class ImbissGame : MonoBehaviour
         return g;
     }
 
+
+    GameObject Part(Transform parent, PrimitiveType t, Vector3 lp, Vector3 ls, string mat)
+    {
+        var g = GameObject.CreatePrimitive(t);
+        var col = g.GetComponent<Collider>();
+        if (col) Destroy(col);
+        g.transform.SetParent(parent, false);
+        g.transform.localPosition = lp;
+        g.transform.localScale = ls;
+        var m = Mat(mat);
+        if (m) g.GetComponent<Renderer>().sharedMaterial = m;
+        return g;
+    }
+
+    // Baut ein erkennbares Essen aus Einzelteilen. Hoehe ca. 1 Einheit.
+    GameObject BuildItem(int type, Vector3 pos, float scale, Transform parent)
+    {
+        var root = new GameObject("Item" + type).transform;
+        root.SetParent(parent, false);
+        root.position = pos;
+        root.localScale = Vector3.one * scale;
+        if (type == 0) // Burger
+        {
+            Part(root, PrimitiveType.Sphere, new Vector3(0, 0.12f, 0), new Vector3(1.1f, 0.28f, 1.1f), "Bun");
+            Part(root, PrimitiveType.Cylinder, new Vector3(0, 0.27f, 0), new Vector3(1.05f, 0.07f, 1.05f), "Patty");
+            Part(root, PrimitiveType.Cube, new Vector3(0, 0.37f, 0), new Vector3(1.12f, 0.05f, 1.12f), "Yellow");
+            Part(root, PrimitiveType.Cylinder, new Vector3(0, 0.44f, 0), new Vector3(1.2f, 0.04f, 1.2f), "Green");
+            Part(root, PrimitiveType.Sphere, new Vector3(0, 0.6f, 0), new Vector3(1.1f, 0.62f, 1.1f), "Bun");
+            for (int i = 0; i < 6; i++)
+            {
+                float a = i * 1.047f;
+                Part(root, PrimitiveType.Sphere, new Vector3(Mathf.Cos(a) * 0.3f, 0.86f - Mathf.Sin(a * 0.5f) * 0.02f, Mathf.Sin(a) * 0.3f), new Vector3(0.12f, 0.05f, 0.12f), "Cream");
+            }
+        }
+        else if (type == 1) // Pommes
+        {
+            Part(root, PrimitiveType.Cube, new Vector3(0, 0.25f, 0), new Vector3(0.8f, 0.5f, 0.45f), "Red");
+            Part(root, PrimitiveType.Cube, new Vector3(0, 0.28f, 0.23f), new Vector3(0.45f, 0.25f, 0.02f), "Cream");
+            for (int i = 0; i < 7; i++)
+            {
+                float x = -0.3f + i * 0.1f;
+                Part(root, PrimitiveType.Cube, new Vector3(x, 0.72f + (i % 3) * 0.06f, (i % 2) * 0.08f - 0.04f), new Vector3(0.09f, 0.5f + (i % 3) * 0.1f, 0.09f), "Yellow").transform.localRotation = Quaternion.Euler(0, 0, (i - 3) * 4);
+            }
+        }
+        else // Getraenk
+        {
+            Part(root, PrimitiveType.Cylinder, new Vector3(0, 0.4f, 0), new Vector3(0.55f, 0.4f, 0.55f), "Blue");
+            Part(root, PrimitiveType.Cylinder, new Vector3(0, 0.45f, 0), new Vector3(0.6f, 0.08f, 0.6f), "Cream");
+            Part(root, PrimitiveType.Cylinder, new Vector3(0, 0.82f, 0), new Vector3(0.62f, 0.03f, 0.62f), "Cream");
+            Part(root, PrimitiveType.Cylinder, new Vector3(0.08f, 1.0f, 0), new Vector3(0.06f, 0.3f, 0.06f), "Red").transform.localRotation = Quaternion.Euler(0, 0, -12);
+        }
+        return root.gameObject;
+    }
+
+    // Baut eine Figur mit Torso, Kopf, Armen, Haenden, Beinen und Schuhen. Blickrichtung +z.
+    // Gibt die Gelenke zurueck: 0 = Bein links, 1 = Bein rechts, 2 = Arm links, 3 = Arm rechts.
+    Transform[] BuildHuman(Transform root, Vector3 pos, string shirt, string pants, string hair, bool chef)
+    {
+        var j = new Transform[4];
+        for (int side = 0; side < 2; side++)
+        {
+            float x = side == 0 ? -0.2f : 0.2f;
+            var hip = new GameObject("Hip").transform;
+            hip.SetParent(root, false);
+            hip.localPosition = pos + new Vector3(x, 1.0f, 0);
+            Part(hip, PrimitiveType.Capsule, new Vector3(0, -0.45f, 0), new Vector3(0.3f, 0.47f, 0.3f), pants);
+            Part(hip, PrimitiveType.Cube, new Vector3(0, -0.93f, 0.08f), new Vector3(0.3f, 0.16f, 0.5f), "Shoe");
+            j[side] = hip;
+
+            float ax = side == 0 ? -0.56f : 0.56f;
+            var sh = new GameObject("Shoulder").transform;
+            sh.SetParent(root, false);
+            sh.localPosition = pos + new Vector3(ax, 1.9f, 0);
+            Part(sh, PrimitiveType.Capsule, new Vector3(0, -0.38f, 0), new Vector3(0.22f, 0.4f, 0.22f), shirt);
+            Part(sh, PrimitiveType.Sphere, new Vector3(0, -0.82f, 0), new Vector3(0.2f, 0.2f, 0.2f), "Skin");
+            j[2 + side] = sh;
+        }
+        Part(root, PrimitiveType.Cube, pos + new Vector3(0, 1.45f, 0), new Vector3(0.82f, 0.95f, 0.46f), shirt);
+        Part(root, PrimitiveType.Cube, pos + new Vector3(0, 0.98f, 0), new Vector3(0.82f, 0.14f, 0.47f), "Dark"); // Guertel
+        Part(root, PrimitiveType.Cylinder, pos + new Vector3(0, 2.0f, 0), new Vector3(0.2f, 0.08f, 0.2f), "Skin"); // Hals
+        Part(root, PrimitiveType.Sphere, pos + new Vector3(0, 2.4f, 0), new Vector3(0.72f, 0.78f, 0.72f), "Skin"); // Kopf
+        Part(root, PrimitiveType.Sphere, pos + new Vector3(-0.37f, 2.4f, 0), new Vector3(0.1f, 0.2f, 0.12f), "Skin"); // Ohren
+        Part(root, PrimitiveType.Sphere, pos + new Vector3(0.37f, 2.4f, 0), new Vector3(0.1f, 0.2f, 0.12f), "Skin");
+        Part(root, PrimitiveType.Sphere, pos + new Vector3(0, 2.34f, 0.37f), new Vector3(0.12f, 0.12f, 0.12f), "Skin"); // Nase
+        foreach (float ex in new[] { -0.15f, 0.15f })
+        {
+            Part(root, PrimitiveType.Sphere, pos + new Vector3(ex, 2.46f, 0.31f), new Vector3(0.14f, 0.15f, 0.07f), "White");
+            Part(root, PrimitiveType.Sphere, pos + new Vector3(ex, 2.46f, 0.355f), new Vector3(0.07f, 0.08f, 0.04f), "Dark");
+            Part(root, PrimitiveType.Cube, pos + new Vector3(ex, 2.57f, 0.33f), new Vector3(0.15f, 0.025f, 0.03f), hair); // Augenbraue
+        }
+        Part(root, PrimitiveType.Cube, pos + new Vector3(0, 2.2f, 0.34f), new Vector3(0.2f, 0.035f, 0.04f), "Red"); // Mund
+        if (chef)
+        {
+            Part(root, PrimitiveType.Cylinder, pos + new Vector3(0, 2.85f, 0), new Vector3(0.62f, 0.2f, 0.62f), "White");
+            Part(root, PrimitiveType.Sphere, pos + new Vector3(0, 3.12f, 0), new Vector3(0.74f, 0.4f, 0.74f), "White");
+        }
+        else
+        {
+            Part(root, PrimitiveType.Sphere, pos + new Vector3(0, 2.62f, -0.06f), new Vector3(0.78f, 0.44f, 0.8f), hair);
+        }
+        return j;
+    }
+
+    GameObject BuildGuest(Transform root, Vector3 pos, int look)
+    {
+        string[] shirts = { "Red", "Blue", "Green", "Yellow", "Purple" };
+        string[] pants = { "Jeans", "Dark", "Jeans", "Patty", "Dark" };
+        string[] hair = { "Dark", "Patty", "Yellow", "Red", "Dark" };
+        BuildHuman(root, pos, shirts[look % 5], pants[look % 5], hair[(look * 3) % 5], false);
+        return null;
+    }
+
     void Start()
     {
         best = PlayerPrefs.GetInt("best", 0);
@@ -80,19 +194,34 @@ public class ImbissGame : MonoBehaviour
             l.transform.rotation = Quaternion.Euler(55, -25, 0);
         }
 
-        Prim(PrimitiveType.Cube, new Vector3(0, -0.25f, 0), new Vector3(ArenaX * 2 + 2, 0.5f, ArenaZ * 2 + 4), "Floor");
+        Prim(PrimitiveType.Cube, new Vector3(0, -0.3f, 0), new Vector3(ArenaX * 2 + 2, 0.5f, ArenaZ * 2 + 4), "Floor");
+        for (int x = -9; x < 9; x++)
+            for (int z = -7; z < 6; z++)
+                Prim(PrimitiveType.Cube, new Vector3(x + 0.5f, -0.02f, z + 0.5f), new Vector3(0.96f, 0.06f, 0.96f), ((x + z) & 1) == 0 ? "Floor" : "Floor2");
+        Prim(PrimitiveType.Cube, new Vector3(0, 2f, 7.2f), new Vector3(20f, 4.5f, 0.5f), "Wall");
+        Prim(PrimitiveType.Cube, new Vector3(-10.2f, 1f, 0.5f), new Vector3(0.5f, 2.5f, 15f), "Wall");
+        Prim(PrimitiveType.Cube, new Vector3(10.2f, 1f, 0.5f), new Vector3(0.5f, 2.5f, 15f), "Wall");
+        Prim(PrimitiveType.Cube, new Vector3(0, 0.08f, 7f), new Vector3(20f, 0.3f, 0.2f), "Counter");
         // Theke vor den Gaesten
         Prim(PrimitiveType.Cube, new Vector3(0, 0.5f, -3.9f), new Vector3(15, 1f, 0.8f), "Counter");
+        Prim(PrimitiveType.Cube, new Vector3(0, 1.04f, -3.9f), new Vector3(15.2f, 0.08f, 1.0f), "CounterTop");
         for (int i = 0; i < 3; i++)
         {
+            Prim(PrimitiveType.Cube, StationPos[i] + Vector3.up * 1.23f, new Vector3(2.8f, 0.08f, 1.8f), "CounterTop");
             Prim(PrimitiveType.Cube, StationPos[i] + Vector3.up * 0.6f, new Vector3(2.6f, 1.2f, 1.6f), "Counter");
-            Prim(PrimitiveType.Sphere, StationPos[i] + Vector3.up * 1.6f, Vector3.one * 0.9f, MatNames[i]);
+            BuildItem(i, StationPos[i] + Vector3.up * 1.2f, 1.4f, null);
         }
 
-        player = Prim(PrimitiveType.Capsule, new Vector3(0, 1, 0), new Vector3(0.9f, 1f, 0.9f), "Player").transform;
-        carryVisual = Prim(PrimitiveType.Sphere, Vector3.zero, Vector3.one * 0.6f, "Red", player).transform;
-        carryVisual.localPosition = new Vector3(0, 1.5f, 0);
-        carryVisual.gameObject.SetActive(false);
+        player = new GameObject("Player").transform;
+        player.position = Vector3.zero;
+        playerJoints = BuildHuman(player, Vector3.zero, "White", "Jeans", "Dark", true);
+        carryItems = new GameObject[3];
+        for (int i = 0; i < 3; i++)
+        {
+            carryItems[i] = BuildItem(i, Vector3.zero, 0.8f, player);
+            carryItems[i].transform.localPosition = new Vector3(0, 1.45f, 0.75f);
+            carryItems[i].SetActive(false);
+        }
     }
 
     void StartGame()
@@ -102,9 +231,9 @@ public class ImbissGame : MonoBehaviour
         for (int i = 0; i < slotUsed.Length; i++) slotUsed[i] = false;
         score = 0; lives = 3; combo = 0; carrying = -1; playTime = 0; slipperyTimer = 0;
         spawnTimer = 1f; eventTimer = 20f;
-        player.position = new Vector3(0, 1, 0);
+        player.position = Vector3.zero;
         velocity = Vector3.zero;
-        carryVisual.gameObject.SetActive(false);
+        ShowCarry(-1);
         message = "";
         state = State.Play;
     }
@@ -149,8 +278,14 @@ public class ImbissGame : MonoBehaviour
         var p = player.position + velocity * Time.deltaTime;
         p.x = Mathf.Clamp(p.x, -ArenaX + 0.5f, ArenaX - 0.5f);
         p.z = Mathf.Clamp(p.z, -3f, ArenaZ - 0.5f);
-        p.y = 1;
+        p.y = 0;
         player.position = p;
+        float walk = Mathf.Clamp01(velocity.magnitude / 6.5f);
+        float sw = Mathf.Sin(Time.time * 12f) * 38f * walk;
+        playerJoints[0].localRotation = Quaternion.Euler(sw, 0, 0);
+        playerJoints[1].localRotation = Quaternion.Euler(-sw, 0, 0);
+        playerJoints[2].localRotation = Quaternion.Euler(carrying >= 0 ? -70f : -sw, 0, 0);
+        playerJoints[3].localRotation = Quaternion.Euler(carrying >= 0 ? -70f : sw, 0, 0);
         if (velocity.sqrMagnitude > 0.5f)
             player.rotation = Quaternion.Slerp(player.rotation, Quaternion.LookRotation(velocity.normalized), 15 * Time.deltaTime);
     }
@@ -177,8 +312,7 @@ public class ImbissGame : MonoBehaviour
             if (Vector3.Distance(pp, StationPos[i] + Vector3.back * 1f) < 2.8f)
             {
                 carrying = i;
-                carryVisual.GetComponent<Renderer>().sharedMaterial = Mat(MatNames[i]);
-                carryVisual.gameObject.SetActive(true);
+                ShowCarry(i);
                 return;
             }
         }
@@ -203,7 +337,7 @@ public class ImbissGame : MonoBehaviour
             shake = 0.25f;
         }
         carrying = -1;
-        carryVisual.gameObject.SetActive(false);
+        ShowCarry(-1);
     }
 
     void RemoveCustomer(Customer c)
@@ -226,9 +360,10 @@ public class ImbissGame : MonoBehaviour
         c.patience = c.maxPatience;
         var root = new GameObject("Customer");
         root.transform.position = SlotPos[slot];
-        Prim(PrimitiveType.Capsule, SlotPos[slot] + Vector3.up * 1f, new Vector3(1f, 1f, 1f), "Customer", root.transform);
-        c.want = Prim(PrimitiveType.Sphere, SlotPos[slot] + Vector3.up * 3.1f, Vector3.one * 0.9f, MatNames[c.type], root.transform);
-        c.bar = Prim(PrimitiveType.Cube, SlotPos[slot] + new Vector3(0, 2.4f, 0), new Vector3(1.8f, 0.2f, 0.2f), "Green", root.transform);
+        BuildGuest(root.transform, Vector3.zero, Random.Range(0, 5));
+        var bubble = Part(root.transform, PrimitiveType.Sphere, new Vector3(0, 4.9f, 0.1f), new Vector3(1.6f, 1.6f, 0.25f), "White");
+        c.want = BuildItem(c.type, SlotPos[slot] + new Vector3(0, 4.45f, -0.1f), 1.0f, root.transform);
+        c.bar = Prim(PrimitiveType.Cube, SlotPos[slot] + new Vector3(0, 5.95f, 0), new Vector3(1.8f, 0.2f, 0.2f), "Green", root.transform);
         c.root = root;
         customers.Add(c);
     }
@@ -251,7 +386,7 @@ public class ImbissGame : MonoBehaviour
             var r = c.bar.GetComponent<Renderer>();
             var m = Mat(f > 0.35f ? "Green" : "Red");
             if (m) r.sharedMaterial = m;
-            c.want.transform.localPosition += Vector3.zero;
+            c.want.transform.localRotation = Quaternion.Euler(0, Mathf.Sin(Time.time * 3 + c.slot) * 15f, 0);
             if (c.patience <= 0)
             {
                 RemoveCustomer(c);

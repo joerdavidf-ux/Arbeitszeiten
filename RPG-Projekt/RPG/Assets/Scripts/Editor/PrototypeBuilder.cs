@@ -27,6 +27,18 @@ public static class PrototypeBuilder
         Make("Yellow", new Color(0.97f, 0.85f, 0.15f));
         Make("Blue", new Color(0.2f, 0.45f, 0.95f));
         Make("Green", new Color(0.2f, 0.8f, 0.3f));
+        Make("Bun", new Color(0.86f, 0.6f, 0.25f));
+        Make("Patty", new Color(0.35f, 0.18f, 0.1f));
+        Make("Cream", new Color(0.98f, 0.93f, 0.8f));
+        Make("White", new Color(0.97f, 0.97f, 0.97f));
+        Make("Dark", new Color(0.1f, 0.1f, 0.12f));
+        Make("Skin", new Color(0.95f, 0.78f, 0.62f));
+        Make("Floor2", new Color(0.33f, 0.35f, 0.4f));
+        Make("Wall", new Color(0.78f, 0.7f, 0.58f));
+        Make("CounterTop", new Color(0.85f, 0.82f, 0.78f));
+        Make("Jeans", new Color(0.18f, 0.28f, 0.55f));
+        Make("Shoe", new Color(0.12f, 0.1f, 0.1f));
+        Make("Purple", new Color(0.6f, 0.3f, 0.8f));
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
     }
