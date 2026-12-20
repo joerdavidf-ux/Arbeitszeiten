@@ -224,7 +224,14 @@ public class ShamanGame : MonoBehaviour
         if (figure) figure.transform.Rotate(0, 18f * Time.deltaTime, 0);
     }
 
+    string startError = "";
     void StartCamp()
+    {
+        try { StartCampInner(); }
+        catch (System.Exception e) { startError = e.GetType().Name + ": " + e.Message + "\n" + e.StackTrace; Debug.LogError(e); state = State.Creator; }
+    }
+
+    void StartCampInner()
     {
         level = previewLevel; xp = 0; InitInventory();
         if (creatorRoot) creatorRoot.SetActive(false);
@@ -370,7 +377,7 @@ public class ShamanGame : MonoBehaviour
         if (kb == null) return;
         if (messageTimer > 0) { messageTimer -= Time.deltaTime; if (messageTimer <= 0) message = ""; }
 
-        if (state == State.Creator) { UpdateCreator(); return; }
+        if (state == State.Creator) { UpdateCreator(); if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame) { if (string.IsNullOrWhiteSpace(playerName)) playerName = "Namenlos"; previewLevel = 1; StartCamp(); } return; }
 
         // Feuer flackert
         for (int i = 0; i < flames.Count; i++)
@@ -620,7 +627,8 @@ public class ShamanGame : MonoBehaviour
         GUI.Label(new Rect(x, h * 0.55f, bw * 1.5f, h * 0.06f), "Vorschau: Level " + previewLevel + " (" + StageNames[StageFor(previewLevel)] + ")", new GUIStyle(small) { alignment = TextAnchor.MiddleLeft, fontSize = h / 34 });
         int pl = Mathf.RoundToInt(GUI.HorizontalSlider(new Rect(x, h * 0.63f, bw, h * 0.04f), previewLevel, 1, 25));
         if (pl != previewLevel) { int old = StageFor(previewLevel); previewLevel = pl; if (StageFor(pl) != old) RespawnPreview(); }
-        GUI.Label(new Rect(x, h * 0.68f, bw, h * 0.1f), "Du startest als Kind (Level 1) und wächst mit jedem Level.", new GUIStyle(small) { alignment = TextAnchor.UpperLeft, wordWrap = true });
+        if (startError != "") GUI.Label(new Rect(w * 0.4f, h * 0.2f, w * 0.58f, h * 0.7f), "FEHLER (bitte Screenshot):\n" + startError, new GUIStyle(small) { alignment = TextAnchor.UpperLeft, wordWrap = true, fontSize = h / 55, normal = { textColor = Color.red } });
+        GUI.Label(new Rect(x, h * 0.68f, bw, h * 0.1f), "Du startest als Kind (Level 1) und wächst mit jedem Level.  [Enter] = Los geht's", new GUIStyle(small) { alignment = TextAnchor.UpperLeft, wordWrap = true });
         if (GUI.Button(new Rect(x, h * 0.82f, bw, h * 0.1f), "Los geht's", btn))
         {
             if (string.IsNullOrWhiteSpace(playerName)) playerName = "Namenlos";
