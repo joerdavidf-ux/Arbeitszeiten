@@ -585,6 +585,10 @@ public class ShamanGame : MonoBehaviour
         btn.fontSize = h / 34; field.fontSize = h / 30;
         big.normal.textColor = mid.normal.textColor = small.normal.textColor = Color.white;
 
+        var diagStyle = new GUIStyle(small) { alignment = TextAnchor.LowerRight, fontSize = Mathf.Max(11, h / 70) };
+        var rp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline;
+        var cams = FindObjectsByType<Camera>(FindObjectsSortMode.None);
+        GUI.Label(new Rect(0, h - h / 12f, w - 10, h / 14f), "GPU: " + SystemInfo.graphicsDeviceName + " | API: " + SystemInfo.graphicsDeviceType + " | RP: " + (rp ? rp.name : "KEINE") + " | Qualitaet: " + QualitySettings.names[QualitySettings.GetQualityLevel()] + " | Kameras: " + cams.Length + (cams.Length > 0 ? " (enabled=" + cams[0].enabled + ", Objekte=" + FindObjectsByType<Renderer>(FindObjectsSortMode.None).Length + ")" : ""), diagStyle);
         if (state == State.Creator) { CreatorGUI(w, h); return; }
 
         // HUD
