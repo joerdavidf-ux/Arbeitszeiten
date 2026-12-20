@@ -29,9 +29,10 @@ Wer einen Drachen gezähmt hat, kann als Schamane **Portale** öffnen in eine **
 - Hauptquest mit Figuren, die zur Handlung gehören.
 - **Gespräche entscheiden den Verlauf:** Je nachdem, wie du mit den Figuren redest, ändert sich das Spiel.
 
-## Start: Das Schamanendorf
+## Start: Das Schamanenlager (Dorf)
 - Der Spieler beginnt als **Junge** im Schamanendorf und **wächst** im Laufe des Spiels (Alter, Fähigkeiten).
-- Zuerst nur das Dorf, später Wald, Höhlen, größere Welt.
+- Kein richtiges Dorf, sondern ein **Lager**, das die Schamanen im Wald aufgeschlagen haben: Zelte (Tipis/Jurten), zentrale Feuerstelle, Totempfähle, Trockengestelle für Fleisch und Felle, Heilkräuter-Ecke, Tiergehege (hier zähmt man das erste Tier), Trainingsplatz, Ältestenzelt.
+- Zuerst nur das Lager, später Wald, Höhlen, größere Welt.
 - Loot sammeln, Höhlen erkunden (später).
 
 ## Charaktererstellung (Spielstart)

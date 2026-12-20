@@ -1,0 +1,192 @@
+{
+ "bead": {
+  "color": [
+   0.3499999940395355,
+   0.20000000298023224,
+   0.10000000149011612
+  ],
+  "texture": null,
+  "clip": false,
+  "rough": 0.800000011920929
+ },
+ "bone_pendant": {
+  "color": [
+   0.8999999761581421,
+   0.8600000143051147,
+   0.75
+  ],
+  "texture": null,
+  "clip": false,
+  "rough": 0.5
+ },
+ "feather_cream": {
+  "color": [
+   0.8500000238418579,
+   0.800000011920929,
+   0.6800000071525574
+  ],
+  "texture": null,
+  "clip": false,
+  "rough": 0.6000000238418579
+ },
+ "feather_dark": {
+  "color": [
+   0.11999999731779099,
+   0.10000000149011612,
+   0.09000000357627869
+  ],
+  "texture": null,
+  "clip": false,
+  "rough": 0.6000000238418579
+ },
+ "fur_base": {
+  "color": [
+   0.1599999964237213,
+   0.10999999940395355,
+   0.07999999821186066
+  ],
+  "texture": null,
+  "clip": false,
+  "rough": 0.949999988079071
+ },
+ "fur_brown": {
+  "color": [
+   0.30000001192092896,
+   0.20000000298023224,
+   0.11999999731779099
+  ],
+  "texture": null,
+  "clip": false,
+  "rough": 0.949999988079071
+ },
+ "fur_cream": {
+  "color": [
+   0.800000011920929,
+   0.7599999904632568,
+   0.6600000262260437
+  ],
+  "texture": null,
+  "clip": false,
+  "rough": 0.949999988079071
+ },
+ "fur_dark": {
+  "color": [
+   0.09000000357627869,
+   0.07000000029802322,
+   0.05999999865889549
+  ],
+  "texture": null,
+  "clip": false,
+  "rough": 0.949999988079071
+ },
+ "fur_gray": {
+  "color": [
+   0.41999998688697815,
+   0.4000000059604645,
+   0.3799999952316284
+  ],
+  "texture": null,
+  "clip": false,
+  "rough": 0.949999988079071
+ },
+ "schamanin_teen.body": {
+  "color": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "texture": "young_lightskinned_female_diffuse.png.png",
+  "clip": true,
+  "rough": 0.5
+ },
+ "schamanin_teen.elvs_double_mh_braid": {
+  "color": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "texture": "braid01_diffuse_black.png.png",
+  "clip": true,
+  "rough": 0.9960780143737793
+ },
+ "schamanin_teen.low-poly": {
+  "color": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "texture": "brown_eye.png.png",
+  "clip": true,
+  "rough": 0.699999988079071
+ },
+ "schamanin_teen.toigo_bodice-style_top": {
+  "color": [
+   0.18000000715255737,
+   0.15000000596046448,
+   0.14000000059604645
+  ],
+  "texture": "Bodice.png.png",
+  "clip": true,
+  "rough": 0.800000011920929
+ },
+ "schamanin_teen.toigo_wool_pants": {
+  "color": [
+   0.18000000715255737,
+   0.15000000596046448,
+   0.12999999523162842
+  ],
+  "texture": "Pants_wool.png.png",
+  "clip": true,
+  "rough": 0.8039000034332275
+ },
+ "skirt_dark": {
+  "color": [
+   0.07000000029802322,
+   0.05999999865889549,
+   0.05999999865889549
+  ],
+  "texture": null,
+  "clip": false,
+  "rough": 0.8999999761581421
+ },
+ "skirt_leather": {
+  "color": [
+   0.12999999523162842,
+   0.09000000357627869,
+   0.07000000029802322
+  ],
+  "texture": null,
+  "clip": false,
+  "rough": 0.8999999761581421
+ },
+ "staff_leather": {
+  "color": [
+   0.11999999731779099,
+   0.07000000029802322,
+   0.03999999910593033
+  ],
+  "texture": null,
+  "clip": false,
+  "rough": 0.800000011920929
+ },
+ "staff_wood": {
+  "color": [
+   0.2199999988079071,
+   0.14000000059604645,
+   0.07999999821186066
+  ],
+  "texture": null,
+  "clip": false,
+  "rough": 0.800000011920929
+ },
+ "war_paint": {
+  "color": [
+   0.41999998688697815,
+   0.029999999329447746,
+   0.019999999552965164
+  ],
+  "texture": null,
+  "clip": false,
+  "rough": 0.699999988079071
+ }
+}

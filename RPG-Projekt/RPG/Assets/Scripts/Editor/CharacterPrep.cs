@@ -1,0 +1,124 @@
+using System.Collections.Generic;
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+
+// Baut aus den Blender-Materialdaten (*.materials.json) saubere URP-Materialien fuer die importierten Figuren.
+public static class CharacterPrep
+{
+    const string Dir = "Assets/Resources/Characters";
+
+    [System.Serializable] class Entry { public float[] color; public string texture; public bool clip; public float rough; }
+
+    static Dictionary<string, Entry> Parse(string json)
+    {
+        // einfache, handgeschriebene JSON-Zerlegung (Unitys JsonUtility kann keine Dictionaries)
+        var res = new Dictionary<string, Entry>();
+        var root = MiniJson.Parse(json) as Dictionary<string, object>;
+        foreach (var kv in root)
+        {
+            var d = kv.Value as Dictionary<string, object>;
+            var e = new Entry();
+            var c = d["color"] as List<object>;
+            e.color = new[] { System.Convert.ToSingle(c[0]), System.Convert.ToSingle(c[1]), System.Convert.ToSingle(c[2]) };
+            e.texture = d["texture"] as string;
+            e.clip = d["clip"] is bool b && b;
+            e.rough = System.Convert.ToSingle(d["rough"]);
+            res[kv.Key] = e;
+        }
+        return res;
+    }
+
+    public static void Process()
+    {
+        Directory.CreateDirectory(Dir + "/Materials");
+        AssetDatabase.Refresh();
+        foreach (var jsonPath in Directory.GetFiles(Dir, "*.materials.json"))
+        {
+            string model = Path.GetFileName(jsonPath).Replace(".materials.json", "");
+            string fbx = Dir + "/" + model + ".fbx";
+            var entries = Parse(File.ReadAllText(jsonPath));
+            var imp = AssetImporter.GetAtPath(fbx) as ModelImporter;
+            if (imp == null) { Debug.LogWarning("Kein FBX: " + fbx); continue; }
+            imp.SearchAndRemapMaterials(ModelImporterMaterialName.BasedOnModelNameAndMaterialName, ModelImporterMaterialSearch.Local);
+            foreach (var kv in entries)
+            {
+                var e = kv.Value;
+                string matPath = Dir + "/Materials/" + kv.Key.Replace(".", "_") + ".mat";
+                var mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+                if (mat == null) { mat = new Material(Shader.Find("Universal Render Pipeline/Lit")); AssetDatabase.CreateAsset(mat, matPath); }
+                var col = new Color(e.color[0], e.color[1], e.color[2], 1f);
+                mat.SetColor("_BaseColor", col);
+                mat.SetFloat("_Smoothness", Mathf.Clamp01(1f - e.rough) * 0.6f);
+                mat.SetFloat("_Metallic", 0f);
+                mat.SetTexture("_BaseMap", null);
+                if (!string.IsNullOrEmpty(e.texture))
+                {
+                    var t = AssetDatabase.LoadAssetAtPath<Texture2D>(Dir + "/Textures/" + e.texture);
+                    if (t != null) mat.SetTexture("_BaseMap", t); else Debug.LogWarning("Textur fehlt: " + e.texture);
+                }
+                if (e.clip)
+                {
+                    mat.SetFloat("_AlphaClip", 1f); mat.SetFloat("_Cutoff", 0.5f);
+                    mat.EnableKeyword("_ALPHATEST_ON");
+                    mat.SetFloat("_Cull", 0f);   // zweiseitig (Haare)
+                }
+                EditorUtility.SetDirty(mat);
+                imp.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), kv.Key), mat);
+            }
+            imp.SaveAndReimport();
+            Debug.Log("PREP " + model + " " + entries.Count + " Materialien");
+        }
+        AssetDatabase.SaveAssets();
+    }
+}
+
+// Minimaler JSON-Leser (Objekte, Listen, Zahlen, Strings, true/false/null).
+static class MiniJson
+{
+    public static object Parse(string s) { int i = 0; return Val(s, ref i); }
+    static void Ws(string s, ref int i) { while (i < s.Length && char.IsWhiteSpace(s[i])) i++; }
+    static object Val(string s, ref int i)
+    {
+        Ws(s, ref i);
+        char c = s[i];
+        if (c == '{')
+        {
+            i++; var d = new Dictionary<string, object>();
+            Ws(s, ref i);
+            if (s[i] == '}') { i++; return d; }
+            while (true)
+            {
+                Ws(s, ref i); var k = (string)Val(s, ref i); Ws(s, ref i); i++;   // ':'
+                d[k] = Val(s, ref i); Ws(s, ref i);
+                if (s[i] == ',') { i++; continue; }
+                i++; return d;
+            }
+        }
+        if (c == '[')
+        {
+            i++; var l = new List<object>();
+            Ws(s, ref i);
+            if (s[i] == ']') { i++; return l; }
+            while (true)
+            {
+                l.Add(Val(s, ref i)); Ws(s, ref i);
+                if (s[i] == ',') { i++; continue; }
+                i++; return l;
+            }
+        }
+        if (c == '"')
+        {
+            i++; int st = i;
+            while (s[i] != '"') { if (s[i] == '\\') i++; i++; }
+            var r = s.Substring(st, i - st); i++; return r;
+        }
+        int e = i;
+        while (e < s.Length && ",]} \n\r\t".IndexOf(s[e]) < 0) e++;
+        var tok = s.Substring(i, e - i); i = e;
+        if (tok == "true") return true;
+        if (tok == "false") return false;
+        if (tok == "null") return null;
+        return double.Parse(tok, System.Globalization.CultureInfo.InvariantCulture);
+    }
+}

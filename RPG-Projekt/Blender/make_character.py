@@ -10,7 +10,8 @@ from bl_ext.user_default.mpfb.services.targetservice import TargetService
 from bl_ext.user_default.mpfb.services.assetservice import AssetService
 from bl_ext.user_default.mpfb.services.locationservice import LocationService
 
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Exports")
+LOW = bool(os.environ.get("LOWPOLY"))   # abgespeckte Variante fuer die Web-Version
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Exports_web" if LOW else "Exports")
 
 # gender: 0=weiblich 1=maennlich, age: 0..1 (0.5 = 25 Jahre, 1 = 90), weight/muscle/height 0..1
 CHARACTERS = {
@@ -155,7 +156,7 @@ def add_fur(rig):
     shell = _mesh_obj("fur_shell", bm, brown)
     parts = [shell]
     layers = {"gray": bmesh.new(), "cream": bmesh.new(), "dark": bmesh.new(), "brown": bmesh.new()}
-    for i in range(1500):
+    for i in range(600 if LOW else 1500):
         a = random.uniform(0, math.tau)
         h = random.uniform(0, 1)
         z = top - h * 0.46
@@ -301,14 +302,83 @@ def tint_material(obj, color):
             mix.inputs[6].default_value = inp.default_value
         nt.links.new(mix.outputs[2], inp)
 
+def shrink_textures(max_px=1024):
+    """Verkleinert alle Texturen (spart viel Platz, vor allem fuers Web)."""
+    for img in bpy.data.images:
+        if img.size[0] > max_px or img.size[1] > max_px:
+            f = max_px / max(img.size)
+            img.scale(max(1, int(img.size[0] * f)), max(1, int(img.size[1] * f)))
+
+def bake_shape_keys():
+    """Wendet die Koerperform an und entfernt alle Shape Keys (macht die Dateien viel kleiner)."""
+    for o in bpy.data.objects:
+        if o.type == "MESH" and o.data.shape_keys:
+            bpy.context.view_layer.objects.active = o
+            bpy.ops.object.shape_key_remove(all=True, apply_mix=True)
+
+def decimate_all(ratio_body=0.4, ratio_other=0.6):
+    """Reduziert die Dreiecke von Koerper, Haaren und Kleidung (fuer die Web-Version)."""
+    for o in bpy.data.objects:
+        if o.type != "MESH" or len(o.data.vertices) < 3000:
+            continue
+        m = o.modifiers.new("Decimate", "DECIMATE")
+        m.ratio = ratio_body if o == BASE else ratio_other
+        bpy.context.view_layer.objects.active = o
+        # Modifier-Reihenfolge: Decimate zuerst, sonst wirken Maske und Armature nicht richtig
+        while o.modifiers[0] != m:
+            bpy.ops.object.modifier_move_up(modifier=m.name)
+
+def write_materials(name):
+    """Schreibt Farbe, Textur und Transparenz jedes Materials in eine JSON-Datei und speichert die Texturen als PNG.
+    Unity baut daraus eigene Materialien (die Blender-Materialien kommen ueber FBX nicht sauber an)."""
+    import json, re
+    tex_dir = os.path.join(OUT, "textures")
+    os.makedirs(tex_dir, exist_ok=True)
+    data = {}
+    for mat in bpy.data.materials:
+        if not mat.use_nodes:
+            continue
+        bsdf = next((n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+        if bsdf is None:
+            continue
+        color, img = [1.0, 1.0, 1.0], None
+        inp = bsdf.inputs["Base Color"]
+        if inp.links:
+            n = inp.links[0].from_node
+            if n.type == "MIX":
+                color = list(n.inputs[7].default_value[:3])
+                if n.inputs[6].links and n.inputs[6].links[0].from_node.type == "TEX_IMAGE":
+                    img = n.inputs[6].links[0].from_node.image
+            elif n.type == "TEX_IMAGE":
+                img = n.image
+        else:
+            color = list(inp.default_value[:3])
+        tex = None
+        if img is not None:
+            tex = re.sub(r"[^A-Za-z0-9_.-]", "_", img.name) + ".png"
+            path = os.path.join(tex_dir, tex)
+            if not os.path.exists(path):
+                img.filepath_raw = path
+                img.file_format = "PNG"
+                img.save()
+        data[mat.name] = {"color": color, "texture": tex, "clip": bool(bsdf.inputs["Alpha"].links),
+                          "rough": float(bsdf.inputs["Roughness"].default_value)}
+    with open(os.path.join(OUT, name + ".materials.json"), "w") as f:
+        json.dump(data, f, indent=1)
+
 def export(name, rig):
+    shrink_textures(512 if LOW else 1024)
+    write_materials(name)
+    bake_shape_keys()
+    if LOW:
+        decimate_all()
     os.makedirs(OUT, exist_ok=True)
     bpy.ops.object.select_all(action="DESELECT")
     for o in bpy.data.objects:
         if o.type in ("MESH", "ARMATURE"):
             o.select_set(True)
     bpy.context.view_layer.objects.active = rig
-    bpy.ops.export_scene.fbx(filepath=os.path.join(OUT, name + ".fbx"), use_selection=True, use_mesh_modifiers=True, path_mode="COPY", embed_textures=True, add_leaf_bones=False, bake_anim=False)
+    bpy.ops.export_scene.fbx(filepath=os.path.join(OUT, name + ".fbx"), use_selection=True, use_mesh_modifiers=True, path_mode="STRIP", embed_textures=False, add_leaf_bones=False, bake_anim=False)
     bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, name + ".glb"), use_selection=True, export_format="GLB", export_apply=True)
 
 if __name__ == "__main__":

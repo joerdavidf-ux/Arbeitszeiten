@@ -35,3 +35,9 @@ Ohne Zusatz = Erwachsener. Die Frau genauso mit `schamanin_...`.
 3. Asset-Pakete mit `AssetService.fix_and_extract_asset_pack_zip(zip, LocationService.get_user_data())` entpacken.
 
 Lizenz: MPFB ist GPL-3.0, die Asset-Pakete sind CC0. Die erzeugten Figuren darfst du im Spiel verwenden.
+
+## Figuren im Unity-Projekt
+- `RPG/Assets/Resources/Characters/` enthält die abgespeckten Web-Figuren (`LOWPOLY=1`, 512px-Texturen).
+- Neue Figuren übernehmen: `Blender/Exports_web/*.fbx`, `*.materials.json` und `textures/*.png` dorthin kopieren,
+  dann `unity run RPG -- -executeMethod CharacterPrep.Process` (baut URP-Materialien aus den JSON-Daten).
+- Web-Build: `unity run RPG -- -nographics -executeMethod PrototypeBuilder.BuildWebGL`.

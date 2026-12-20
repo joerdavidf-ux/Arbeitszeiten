@@ -36,7 +36,8 @@ public class ImbissGame : MonoBehaviour
     string message = "";
     GUIStyle big, mid, small;
 
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    // Der Imbiss-Prototyp startet nicht mehr automatisch (das Schamanenspiel ist jetzt der Standard).
+    // [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Boot()
     {
         new GameObject("ImbissGame").AddComponent<ImbissGame>();

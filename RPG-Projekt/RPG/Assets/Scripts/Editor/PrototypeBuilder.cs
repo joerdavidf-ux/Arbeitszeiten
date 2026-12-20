@@ -39,8 +39,31 @@ public static class PrototypeBuilder
         Make("Jeans", new Color(0.18f, 0.28f, 0.55f));
         Make("Shoe", new Color(0.12f, 0.1f, 0.1f));
         Make("Purple", new Color(0.6f, 0.3f, 0.8f));
+        Make("Grass", new Color(0.3f, 0.45f, 0.2f));
+        Make("Dirt", new Color(0.42f, 0.32f, 0.22f));
+        Make("Wood", new Color(0.3f, 0.2f, 0.12f));
+        Make("Leaf", new Color(0.13f, 0.32f, 0.15f));
+        Make("Leaf2", new Color(0.18f, 0.4f, 0.18f));
+        Make("Stone", new Color(0.45f, 0.45f, 0.43f));
+        Make("Tipi", new Color(0.82f, 0.72f, 0.52f));
+        Make("TipiRed", new Color(0.62f, 0.28f, 0.18f));
+        Make("TipiBlue", new Color(0.25f, 0.4f, 0.55f));
+        Make("TipiBand", new Color(0.35f, 0.22f, 0.14f));
+        Make("Straw", new Color(0.82f, 0.7f, 0.35f));
+        Make("Fur", new Color(0.5f, 0.32f, 0.18f));
+        MakeEmissive("FlameOrange", new Color(1f, 0.45f, 0.1f));
+        MakeEmissive("FlameYellow", new Color(1f, 0.85f, 0.25f));
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
+    }
+
+    static void MakeEmissive(string name, Color c)
+    {
+        Make(name, c);
+        var m = AssetDatabase.LoadAssetAtPath<Material>("Assets/Resources/Mats/" + name + ".mat");
+        m.EnableKeyword("_EMISSION");
+        m.SetColor("_EmissionColor", c * 2.5f);
+        EditorUtility.SetDirty(m);
     }
 
     public static void BuildWebGL()
@@ -53,7 +76,7 @@ public static class PrototypeBuilder
         PlayerSettings.SetIl2CppCompilerConfiguration(nbt, Il2CppCompilerConfiguration.Release);
         PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.None;
         PlayerSettings.stripEngineCode = true;
-        PlayerSettings.productName = "Imbiss-Chaos";
+        PlayerSettings.productName = "Schamanen-Prototyp";
         var opts = new BuildPlayerOptions
         {
             scenes = new[] { "Assets/Scenes/SampleScene.unity" },
