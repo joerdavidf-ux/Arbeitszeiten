@@ -54,8 +54,11 @@ public static class PrototypeBuilder
         MakeEmissive("FlameOrange", new Color(1f, 0.45f, 0.1f));
         MakeEmissive("FlameYellow", new Color(1f, 0.85f, 0.25f));
         // Realistische PBR-Texturen (Poly Haven, CC0)
-        Tex("Grass", "ground", 10f, new Color(0.85f, 0.95f, 0.8f));
-        Tex("Dirt", "path", 6f, Color.white);
+        Tex("Grass", "grass", 26f, new Color(0.85f, 0.95f, 0.8f));
+        Tex("Dirt", "mud", 12f, Color.white);
+        Tex("Tipi", "hide", 3f, new Color(0.92f, 0.82f, 0.64f));
+        Tex("TipiRed", "hide", 3f, new Color(0.72f, 0.38f, 0.28f));
+        Tex("TipiBlue", "hide", 3f, new Color(0.45f, 0.58f, 0.68f));
         Tex("Wood", "bark", 2f, Color.white);
         Tex("Stone", "rock", 2f, Color.white);
         Tex("Straw", "thatch", 2f, Color.white);

@@ -6,9 +6,9 @@ using UnityEngine;
 // Baut aus den Blender-Materialdaten (*.materials.json) saubere URP-Materialien fuer die importierten Figuren.
 public static class CharacterPrep
 {
-    const string Dir = "Assets/Resources/Characters";
+    static string Dir = "Assets/Resources/Characters";
 
-    [System.Serializable] class Entry { public float[] color; public string texture; public bool clip; public float rough; }
+    [System.Serializable] class Entry { public float[] color; public string texture, normal; public bool clip; public float rough; }
 
     static Dictionary<string, Entry> Parse(string json)
     {
@@ -22,6 +22,7 @@ public static class CharacterPrep
             var c = d["color"] as List<object>;
             e.color = new[] { System.Convert.ToSingle(c[0]), System.Convert.ToSingle(c[1]), System.Convert.ToSingle(c[2]) };
             e.texture = d["texture"] as string;
+            e.normal = d.ContainsKey("normal") ? d["normal"] as string : null;
             e.clip = d["clip"] is bool b && b;
             e.rough = System.Convert.ToSingle(d["rough"]);
             res[kv.Key] = e;
@@ -31,6 +32,12 @@ public static class CharacterPrep
 
     public static void Process()
     {
+        foreach (var d in new[] { "Assets/Resources/Characters", "Assets/Resources/Nature" }) { Dir = d; ProcessDir(); }
+    }
+
+    static void ProcessDir()
+    {
+        if (!Directory.Exists(Dir)) return;
         Directory.CreateDirectory(Dir + "/Materials");
         AssetDatabase.Refresh();
         foreach (var jsonPath in Directory.GetFiles(Dir, "*.materials.json"))
@@ -56,6 +63,15 @@ public static class CharacterPrep
                 {
                     var t = AssetDatabase.LoadAssetAtPath<Texture2D>(Dir + "/Textures/" + e.texture);
                     if (t != null) mat.SetTexture("_BaseMap", t); else Debug.LogWarning("Textur fehlt: " + e.texture);
+                }
+                mat.SetTexture("_BumpMap", null);
+                if (!string.IsNullOrEmpty(e.normal))
+                {
+                    string np = Dir + "/Textures/" + e.normal;
+                    var ni = AssetImporter.GetAtPath(np) as TextureImporter;
+                    if (ni != null && ni.textureType != TextureImporterType.NormalMap) { ni.textureType = TextureImporterType.NormalMap; ni.SaveAndReimport(); }
+                    var nt = AssetDatabase.LoadAssetAtPath<Texture2D>(np);
+                    if (nt != null) { mat.SetTexture("_BumpMap", nt); mat.EnableKeyword("_NORMALMAP"); }
                 }
                 if (e.clip)
                 {

@@ -15,3 +15,7 @@
 *.mdb.meta
 .DS_Store
 Download/
+
+# Poly-Haven-Naturmodelle: mit Blender/make_nature.py neu erzeugbar (zu gross fuer Git)
+RPG/Assets/Resources/Nature/
+RPG/Assets/Resources/Nature.meta

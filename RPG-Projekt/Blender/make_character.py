@@ -20,6 +20,8 @@ CHARACTERS = {
                       tint={"elvs_crude_t-shirt_male": (0.45, 0.36, 0.26), "toigo_wool_pants": (0.3, 0.24, 0.18)}),
     "schamanin": dict(gender=0.0, age=0.5, weight=0.4, muscle=0.5, height=0.5, clothes=["toigo_bodice-style_top", "toigo_wool_pants"], hair="elvs_double_mh_braid", skin="young_caucasian_female", gear=["staff", "necklace", "fur", "skirt", "facepaint"],
                       tint={"toigo_bodice-style_top": (0.18, 0.15, 0.14), "toigo_wool_pants": (0.18, 0.15, 0.13)}),
+    "aeltester": dict(gender=1.0, age=1.0, weight=0.4, muscle=0.35, height=0.5, clothes=["elvs_crude_t-shirt_male", "toigo_wool_pants"], hair="elvs_french_braid_variation", skin="old_caucasian_male", gear=["staff", "necklace", "fur"],
+                      tint={"elvs_crude_t-shirt_male": (0.38, 0.32, 0.27), "toigo_wool_pants": (0.25, 0.21, 0.17), "elvs_french_braid_variation": (2.8, 2.8, 3.0)}),
     "gast_a": dict(gender=1.0, age=0.6,  weight=0.4,  muscle=0.5, height=0.55, clothes=["male_casualsuit01", "shoes02"], hair="short03", skin="middleage_african_male"),
     "gast_b": dict(gender=0.0, age=0.5,  weight=0.5,  muscle=0.4, height=0.45, clothes=["female_casualsuit01", "shoes06"], hair="bob01", skin="young_caucasian_female"),
 }

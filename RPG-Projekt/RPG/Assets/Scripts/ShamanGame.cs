@@ -244,8 +244,36 @@ public class ShamanGame : MonoBehaviour
     }
 
     // ---------- Lager bauen ----------
+    // Stellt ein Naturmodell (Resources/Nature) auf den Boden und skaliert es auf die gewuenschte Hoehe (oder Breite).
+    GameObject NatFit(string name, Transform parent, Vector3 pos, float yaw, float size, bool byWidth = false)
+    {
+        var prefab = Resources.Load<GameObject>("Nature/" + name);
+        if (prefab == null) return null;
+        var go = Instantiate(prefab, parent);
+        go.transform.localRotation = Quaternion.Euler(0, yaw, 0);
+        go.transform.localPosition = Vector3.zero;
+        var rends = go.GetComponentsInChildren<Renderer>();
+        if (rends.Length == 0) { Destroy(go); return null; }
+        var b = rends[0].bounds; foreach (var r in rends) b.Encapsulate(r.bounds);
+        float cur = byWidth ? Mathf.Max(b.size.x, b.size.z) : b.size.y;
+        float k = cur > 0.001f ? size / cur : 1f;
+        go.transform.localScale = Vector3.one * k;
+        go.transform.position = parent.TransformPoint(pos);
+        b = rends[0].bounds; foreach (var r in rends) b.Encapsulate(r.bounds);
+        go.transform.position += new Vector3(0, parent.TransformPoint(pos).y - b.min.y, 0);
+        foreach (var r in rends) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+        return go;
+    }
+
+    string[] treeNames;
     void Tree(Transform parent, Vector3 pos, float s)
     {
+        if (treeNames == null) { var l = new List<string>(); foreach (var n in new[] { "pine_tree_01", "fir_tree_01" }) if (Resources.Load<GameObject>("Nature/" + n)) l.Add(n); treeNames = l.ToArray(); }
+        if (treeNames.Length > 0)
+        {
+            int k = Mathf.Abs((int)(pos.x * 13.1f + pos.z * 7.7f)) % treeNames.Length;
+            if (NatFit(treeNames[k], parent, pos, (pos.x * 37f + pos.z * 11f) % 360f, 9f * s) != null) return;
+        }
         var t = new GameObject("Baum").transform; t.SetParent(parent, false); t.localPosition = pos;
         P(PrimitiveType.Cylinder, t, new Vector3(0, 1.3f * s, 0), new Vector3(0.45f * s, 1.3f * s, 0.45f * s), "Wood");
         for (int i = 0; i < 4; i++)
@@ -298,6 +326,7 @@ public class ShamanGame : MonoBehaviour
         P(PrimitiveType.Cylinder, r, new Vector3(0, -0.06f, 0), new Vector3(34, 0.1f, 34), "Dirt");
         // Feuerstelle
         var fire = new GameObject("Feuer").transform; fire.SetParent(r, false); fire.localPosition = Vector3.zero;
+        if (NatFit("stone_fire_pit", fire, Vector3.zero, 0f, 2.8f, true) == null)
         for (int i = 0; i < 12; i++)
         {
             float a = i / 12f * Mathf.PI * 2f;
@@ -313,6 +342,7 @@ public class ShamanGame : MonoBehaviour
         for (int i = 0; i < 5; i++)
         {
             float a = (i / 5f) * Mathf.PI * 2f + 0.4f;
+            if (NatFit(i % 2 == 0 ? "tree_stump_01" : "dead_tree_trunk", r, new Vector3(Mathf.Cos(a) * 3.4f, 0, Mathf.Sin(a) * 3.4f), -a * Mathf.Rad2Deg + 90f, i % 2 == 0 ? 0.55f : 2.2f, i % 2 != 0) == null)
             P(PrimitiveType.Cylinder, r, new Vector3(Mathf.Cos(a) * 3.2f, 0.25f, Mathf.Sin(a) * 3.2f), new Vector3(0.45f, 0.7f, 0.45f), "Wood", new Vector3(90, -a * Mathf.Rad2Deg + 90, 0));
         }
         // Zelte im Kreis
@@ -328,8 +358,27 @@ public class ShamanGame : MonoBehaviour
         Totem(r, new Vector3(5.5f, 0, 5.5f), 180f + 35f);
         Rack(r, new Vector3(-9, 0, 1.5f), 70f);
         Rack(r, new Vector3(9, 0, -1.5f), -70f);
-        for (int i = 0; i < 7; i++)
-            P(PrimitiveType.Sphere, r, new Vector3(-3.5f + (i % 3) * 0.5f, 0.18f, -6.5f - (i / 3) * 0.5f), new Vector3(0.5f, 0.35f, 0.5f), i % 2 == 0 ? "Green" : "Leaf");
+        for (int i = 0; i < 9; i++)
+        {
+            var hp = new Vector3(HerbSpot.x - 0.9f + (i % 3) * 0.9f, 0, HerbSpot.z - 0.8f + (i / 3) * 0.8f);
+            if (NatFit(i % 3 == 1 ? "wild_rooibos_bush" : "fern_02", r, hp, i * 47f, i % 3 == 1 ? 0.7f : 0.8f) == null)
+                P(PrimitiveType.Sphere, r, new Vector3(hp.x, 0.18f, hp.z), new Vector3(0.5f, 0.35f, 0.5f), i % 2 == 0 ? "Green" : "Leaf");
+        }
+        // Farne, Felsen und junge Baeume zur Auflockerung
+        var rr = new System.Random(11);
+        for (int i = 0; i < 70; i++)
+        {
+            float a = (float)(rr.NextDouble() * Mathf.PI * 2f), d = 5f + (float)rr.NextDouble() * 36f;
+            var pp = new Vector3(Mathf.Cos(a) * d, 0, Mathf.Sin(a) * d);
+            if (d < 16f && (pp - HerbSpot).magnitude < 2.5f) continue;
+            if (d < 7f) continue;
+            int kind = rr.Next(5);
+            if (kind <= 1) NatFit("fern_02", r, pp, (float)rr.NextDouble() * 360f, 0.7f + (float)rr.NextDouble() * 0.6f);
+            else if (kind == 2) NatFit(rr.Next(2) == 0 ? "rock_moss_set_01" : "rock_moss_set_02", r, pp, (float)rr.NextDouble() * 360f, 0.8f + (float)rr.NextDouble() * 1.4f, true);
+            else if (kind == 3) NatFit(rr.Next(2) == 0 ? "fir_sapling_medium" : "pine_sapling_small", r, pp, (float)rr.NextDouble() * 360f, 1.6f + (float)rr.NextDouble());
+            else NatFit("wild_rooibos_bush", r, pp, (float)rr.NextDouble() * 360f, 0.8f);
+        }
+        NatFit("wooden_barrels_01", r, new Vector3(10.5f, 0, 6.5f), 30f, 1.2f);
         // Wald rundherum
         var rng = new System.Random(5);
         for (int i = 0; i < 90; i++)
@@ -359,7 +408,17 @@ public class ShamanGame : MonoBehaviour
         var holder = new GameObject("Aeltester").transform; holder.SetParent(parent, false);
         holder.localPosition = new Vector3(3.2f, 0, 1.2f); holder.localRotation = Quaternion.Euler(0, -70, 0);
         elder = holder;
-        // schlichte Figur aus Formen (ein echtes Modell folgt)
+        var em = Resources.Load<GameObject>("Characters/aeltester");
+        if (em != null)
+        {
+            var m = Instantiate(em, holder);
+            m.transform.localPosition = Vector3.zero; m.transform.localRotation = Quaternion.identity;
+            var fo = FindDeep(m.transform, "foot_l"); var ba = FindDeep(m.transform, "ball_l");
+            if (fo && ba) { var d = ba.position - fo.position; d.y = 0; if (d.sqrMagnitude > 1e-6f) m.transform.rotation = Quaternion.FromToRotation(d.normalized, Vector3.forward) * m.transform.rotation; }
+            foreach (var rd in m.GetComponentsInChildren<Renderer>()) rd.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+            return;
+        }
+        // schlichte Figur aus Formen (Ersatz, falls das Modell fehlt)
         P(PrimitiveType.Capsule, holder, new Vector3(0, 0.85f, 0), new Vector3(0.7f, 0.8f, 0.5f), "TipiBlue");
         P(PrimitiveType.Sphere, holder, new Vector3(0, 1.85f, 0), new Vector3(0.45f, 0.5f, 0.45f), "Skin");
         P(PrimitiveType.Sphere, holder, new Vector3(0, 1.62f, 0.2f), new Vector3(0.3f, 0.45f, 0.2f), "Cream");     // Bart
