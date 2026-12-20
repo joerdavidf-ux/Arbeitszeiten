@@ -162,10 +162,11 @@ public class ShamanGame : MonoBehaviour
     void AnimateWalk()
     {
         if (!figure) return;
-        float a = Mathf.Sin(walkPhase) * 32f * walkAmount;
+        // Die Haut dieses Modells verformt sich ca. 2,5-fach staerker als der Knochen -> kleine Winkel (in Blender geprueft)
+        float a = Mathf.Sin(walkPhase) * 12f * walkAmount;
         Swing("thigh_l", a); Swing("thigh_r", -a);
-        Swing("calf_l", Mathf.Max(0, -Mathf.Sin(walkPhase)) * 35f * walkAmount);
-        Swing("calf_r", Mathf.Max(0, Mathf.Sin(walkPhase)) * 35f * walkAmount);
+        Swing("calf_l", Mathf.Max(0, -Mathf.Sin(walkPhase)) * 14f * walkAmount);
+        Swing("calf_r", Mathf.Max(0, Mathf.Sin(walkPhase)) * 14f * walkAmount);
         Swing("upperarm_l", -a * 0.6f); Swing("upperarm_r", a * 0.6f);
         figureRoot.localPosition = new Vector3(0, Mathf.Abs(Mathf.Sin(walkPhase)) * 0.04f * walkAmount, 0);
     }
