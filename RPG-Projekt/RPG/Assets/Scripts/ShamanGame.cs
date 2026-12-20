@@ -268,11 +268,11 @@ public class ShamanGame : MonoBehaviour
     string[] treeNames;
     void Tree(Transform parent, Vector3 pos, float s)
     {
-        if (treeNames == null) { var l = new List<string>(); foreach (var n in new[] { "pine_tree_01", "fir_tree_01" }) if (Resources.Load<GameObject>("Nature/" + n)) l.Add(n); treeNames = l.ToArray(); }
+        if (treeNames == null) { var l = new List<string>(); foreach (var n in new[] { "fir_sapling_medium", "pine_sapling_small" }) if (Resources.Load<GameObject>("Nature/" + n)) l.Add(n); treeNames = l.ToArray(); }
         if (treeNames.Length > 0)
         {
             int k = Mathf.Abs((int)(pos.x * 13.1f + pos.z * 7.7f)) % treeNames.Length;
-            if (NatFit(treeNames[k], parent, pos, (pos.x * 37f + pos.z * 11f) % 360f, 9f * s) != null) return;
+            if (NatFit(treeNames[k], parent, pos, (pos.x * 37f + pos.z * 11f) % 360f, 7.5f * s) != null) return;
         }
         var t = new GameObject("Baum").transform; t.SetParent(parent, false); t.localPosition = pos;
         P(PrimitiveType.Cylinder, t, new Vector3(0, 1.3f * s, 0), new Vector3(0.45f * s, 1.3f * s, 0.45f * s), "Wood");
@@ -326,7 +326,6 @@ public class ShamanGame : MonoBehaviour
         P(PrimitiveType.Cylinder, r, new Vector3(0, -0.06f, 0), new Vector3(34, 0.1f, 34), "Dirt");
         // Feuerstelle
         var fire = new GameObject("Feuer").transform; fire.SetParent(r, false); fire.localPosition = Vector3.zero;
-        if (NatFit("stone_fire_pit", fire, Vector3.zero, 0f, 2.8f, true) == null)
         for (int i = 0; i < 12; i++)
         {
             float a = i / 12f * Mathf.PI * 2f;
