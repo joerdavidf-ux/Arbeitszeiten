@@ -121,6 +121,8 @@ public static class PrototypeBuilder
     public static void BuildWindows()
     {
         MakeMaterials();
+        PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneWindows64, false);
+        PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneWindows64, new[] { UnityEngine.Rendering.GraphicsDeviceType.Direct3D11 });
         PlayerSettings.productName = "Schamanen-Prototyp";
         var opts = new BuildPlayerOptions
         {

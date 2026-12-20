@@ -173,7 +173,7 @@ public class ShamanGame : MonoBehaviour
     // ---------- Start ----------
     void Start()
     {
-        QualitySettings.SetQualityLevel(QualitySettings.names.Length - 1, true);
+        QualitySettings.SetQualityLevel(0, true);
         var cam = Camera.main;
         if (cam == null) { cam = new GameObject("Cam").AddComponent<Camera>(); cam.tag = "MainCamera"; }
         cam.clearFlags = CameraClearFlags.SolidColor;
