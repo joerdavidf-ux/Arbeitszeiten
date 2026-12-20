@@ -1,0 +1,55 @@
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+using UnityEditor.Build.Reporting;
+
+public static class PrototypeBuilder
+{
+    static void Make(string name, Color c)
+    {
+        string path = "Assets/Resources/Mats/" + name + ".mat";
+        var shader = Shader.Find("Universal Render Pipeline/Lit");
+        var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (m == null) { m = new Material(shader); AssetDatabase.CreateAsset(m, path); }
+        m.color = c;
+        if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c);
+        EditorUtility.SetDirty(m);
+    }
+
+    public static void MakeMaterials()
+    {
+        Directory.CreateDirectory("Assets/Resources/Mats");
+        Make("Floor", new Color(0.25f, 0.27f, 0.32f));
+        Make("Counter", new Color(0.55f, 0.38f, 0.22f));
+        Make("Player", new Color(0.95f, 0.95f, 0.95f));
+        Make("Customer", new Color(0.6f, 0.75f, 0.55f));
+        Make("Red", new Color(0.9f, 0.2f, 0.2f));
+        Make("Yellow", new Color(0.97f, 0.85f, 0.15f));
+        Make("Blue", new Color(0.2f, 0.45f, 0.95f));
+        Make("Green", new Color(0.2f, 0.8f, 0.3f));
+        AssetDatabase.SaveAssets();
+        AssetDatabase.Refresh();
+    }
+
+    public static void BuildWebGL()
+    {
+        MakeMaterials();
+        PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Disabled;
+        var nbt = UnityEditor.Build.NamedBuildTarget.WebGL;
+        PlayerSettings.SetIl2CppCodeGeneration(nbt, UnityEditor.Build.Il2CppCodeGeneration.OptimizeSize);
+        PlayerSettings.SetManagedStrippingLevel(nbt, ManagedStrippingLevel.High);
+        PlayerSettings.SetIl2CppCompilerConfiguration(nbt, Il2CppCompilerConfiguration.Release);
+        PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.None;
+        PlayerSettings.stripEngineCode = true;
+        PlayerSettings.productName = "Imbiss-Chaos";
+        var opts = new BuildPlayerOptions
+        {
+            scenes = new[] { "Assets/Scenes/SampleScene.unity" },
+            locationPathName = "Builds/WebGL",
+            target = BuildTarget.WebGL,
+            options = BuildOptions.None
+        };
+        var rep = BuildPipeline.BuildPlayer(opts);
+        if (rep.summary.result != BuildResult.Succeeded) EditorApplication.Exit(1);
+    }
+}
