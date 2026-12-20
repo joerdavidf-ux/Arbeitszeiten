@@ -15,10 +15,10 @@ OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Exports")
 # gender: 0=weiblich 1=maennlich, age: 0..1 (0.5 = 25 Jahre, 1 = 90), weight/muscle/height 0..1
 CHARACTERS = {
     "koch":   dict(gender=1.0, age=0.55, weight=0.55, muscle=0.5, height=0.5, clothes=["male_worksuit01", "shoes04"], hair="short01", skin="young_caucasian_male"),
-    "schamane":  dict(gender=1.0, age=0.6, weight=0.45, muscle=0.6, height=0.6, clothes=["elvs_crude_t-shirt_male", "toigo_wool_pants"], hair="braid01", skin="middleage_caucasian_male", gear=["staff", "necklace"],
-                      tint={"elvs_crude_t-shirt_male": (0.62, 0.5, 0.36), "toigo_wool_pants": (0.3, 0.24, 0.18)}),
-    "schamanin": dict(gender=0.0, age=0.5, weight=0.4, muscle=0.5, height=0.5, clothes=["toigo_bodice-style_top", "toigo_wool_pants"], hair="braid01", skin="young_caucasian_female", gear=["staff", "necklace"],
-                      tint={"toigo_bodice-style_top": (0.18, 0.15, 0.14), "toigo_wool_pants": (0.3, 0.24, 0.18)}),
+    "schamane":  dict(gender=1.0, age=0.6, weight=0.45, muscle=0.6, height=0.6, clothes=["elvs_crude_t-shirt_male", "toigo_wool_pants"], hair="elvs_french_braid_variation", skin="middleage_caucasian_male", gear=["staff", "necklace", "fur", "facepaint"],
+                      tint={"elvs_crude_t-shirt_male": (0.45, 0.36, 0.26), "toigo_wool_pants": (0.3, 0.24, 0.18)}),
+    "schamanin": dict(gender=0.0, age=0.5, weight=0.4, muscle=0.5, height=0.5, clothes=["toigo_bodice-style_top", "toigo_wool_pants"], hair="elvs_double_mh_braid", skin="young_caucasian_female", gear=["staff", "necklace", "fur", "skirt", "facepaint"],
+                      tint={"toigo_bodice-style_top": (0.18, 0.15, 0.14), "toigo_wool_pants": (0.18, 0.15, 0.13)}),
     "gast_a": dict(gender=1.0, age=0.6,  weight=0.4,  muscle=0.5, height=0.55, clothes=["male_casualsuit01", "shoes02"], hair="short03", skin="middleage_african_male"),
     "gast_b": dict(gender=0.0, age=0.5,  weight=0.5,  muscle=0.4, height=0.45, clothes=["female_casualsuit01", "shoes06"], hair="bob01", skin="young_caucasian_female"),
 }
@@ -34,11 +34,28 @@ def _mat(name, color, rough=0.8):
     b.inputs["Roughness"].default_value = rough
     return m
 
+BASE = None
+SC = 1.0   # Groessenfaktor der Figur gegenueber einem Erwachsenen (fuer Zubehoer)
+
+def _fit(obj, pivot):
+    """Skaliert Zubehoer (Weltkoordinaten im Mesh) um einen Drehpunkt auf die Groesse der Figur."""
+    if abs(SC - 1.0) < 0.01:
+        return
+    lp = obj.matrix_world.inverted() @ pivot   # Drehpunkt in lokalen Koordinaten des Objekts
+    m = mathutils.Matrix.Translation(lp) @ mathutils.Matrix.Scale(SC, 4) @ mathutils.Matrix.Translation(-lp)
+    obj.data.transform(m)
+
+def _eval_mesh(obj):
+    """Die sichtbare Form (mit Shape Keys und Modifiern), nicht die Rohdaten."""
+    dg = bpy.context.evaluated_depsgraph_get()
+    return obj.evaluated_get(dg).to_mesh()
+
 def _group_center(rig, bone_name):
     """Mittelpunkt der Koerperteile, die an einem Knochen haengen (stimmt mit dem sichtbaren Mesh ueberein)."""
-    base = next(o for o in bpy.data.objects if o.type == "MESH" and o.parent == rig and "." not in o.name)
+    base = BASE
     gi = base.vertex_groups[bone_name].index
-    pts = [base.matrix_world @ v.co for v in base.data.vertices if any(g.group == gi and g.weight > 0.5 for g in v.groups)]
+    me = _eval_mesh(base)
+    pts = [base.matrix_world @ v.co for v in me.vertices if any(g.group == gi and g.weight > 0.5 for g in v.groups)]
     return sum(pts, mathutils.Vector()) / len(pts)
 
 def _bone_parent(obj, rig, bone_name):
@@ -65,8 +82,13 @@ def add_staff(rig):
     wood, leather = _mat("staff_wood", (0.22, 0.14, 0.08)), _mat("staff_leather", (0.12, 0.07, 0.04))
     cream, dark = _mat("feather_cream", (0.85, 0.8, 0.68), 0.6), _mat("feather_dark", (0.12, 0.1, 0.09), 0.6)
     parts = []
-    bpy.ops.mesh.primitive_cylinder_add(radius=0.017, depth=1.75, location=(hand.x, hand.y, 0.875))
-    st = bpy.context.active_object; st.data.materials.append(wood); parts.append(st)
+    random.seed(3)
+    for i in range(14):   # knorriger Ast aus leicht versetzten Teilstuecken
+        z0 = i * 0.125
+        bpy.ops.mesh.primitive_cylinder_add(radius=0.021 - 0.0008 * i + random.uniform(-0.002, 0.003), depth=0.14,
+                                            location=(hand.x + random.uniform(-0.012, 0.012), hand.y + random.uniform(-0.012, 0.012), z0 + 0.07),
+                                            rotation=(random.uniform(-0.06, 0.06), random.uniform(-0.06, 0.06), 0))
+        seg = bpy.context.active_object; seg.data.materials.append(wood); parts.append(seg)
     bpy.ops.mesh.primitive_cylinder_add(radius=0.024, depth=0.14, location=(hand.x, hand.y, 1.6))
     w = bpy.context.active_object; w.data.materials.append(leather); parts.append(w)
     top = 1.72
@@ -78,6 +100,7 @@ def add_staff(rig):
         f.rotation_euler = (math.radians(20 + 8 * (i % 3)) * math.sin(ang), math.radians(20 + 8 * (i % 3)) * math.cos(ang), 0)
         f.data.materials.append(cream if i % 2 == 0 else dark); parts.append(f)
     staff = _join(parts, "staff")
+    _fit(staff, mathutils.Vector((hand.x, hand.y, 0.0)))
     _bone_parent(staff, rig, "hand_r")
     return staff
 
@@ -94,8 +117,129 @@ def add_necklace(rig):
         bpy.ops.mesh.primitive_cone_add(radius1=0.012, depth=0.07, location=(neck.x + dx, neck.y - 0.1, neck.z - 0.09 - dz))
         o = bpy.context.active_object; o.rotation_euler = (math.pi, 0, 0); o.data.materials.append(bone); parts.append(o)
     neck_obj = _join(parts, "necklace")
+    _fit(neck_obj, neck)
     _bone_parent(neck_obj, rig, "neck_01")
     return neck_obj
+
+
+import bmesh, random
+
+def _mesh_obj(name, bm, mat):
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me); bm.free()
+    me.materials.append(mat)
+    o = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(o)
+    return o
+
+def _tuft(bm, pos, direction, length, radius):
+    """Ein Fell-Buschel: schmaler Kegel, der von pos in Richtung direction zeigt."""
+    d = mathutils.Vector(direction).normalized()
+    m = mathutils.Matrix.Translation(pos + d * length * 0.5) @ d.to_track_quat("Z", "Y").to_matrix().to_4x4()
+    bmesh.ops.create_cone(bm, cap_ends=False, cap_tris=False, segments=5, radius1=radius, radius2=0.0, depth=length, matrix=m, calc_uvs=False)
+
+def add_fur(rig):
+    """Fellumhang ueber Schultern und Ruecken mit Fransen am Saum."""
+    random.seed(7)
+    neck = _group_center(rig, "neck_01")
+    top = neck.z - 0.03
+    brown, gray, cream, dark = _mat("fur_base", (0.16, 0.11, 0.08), 0.95), _mat("fur_gray", (0.42, 0.4, 0.38), 0.95), _mat("fur_cream", (0.8, 0.76, 0.66), 0.95), _mat("fur_dark", (0.09, 0.07, 0.06), 0.95)
+    # Grundform: offener Kegelmantel
+    bm = bmesh.new()
+    bmesh.ops.create_cone(bm, cap_ends=False, segments=28, radius1=0.28, radius2=0.18, depth=0.46, matrix=mathutils.Matrix.Translation((neck.x, neck.y + 0.02, top - 0.25)))
+    for f in list(bm.faces):
+        c = f.calc_center_median()
+        if c.y < neck.y - 0.04 and abs(c.x - neck.x) < 0.11:
+            bm.faces.remove(f)   # vorne offen
+    bm.normal_update()
+    shell = _mesh_obj("fur_shell", bm, brown)
+    parts = [shell]
+    layers = {"gray": bmesh.new(), "cream": bmesh.new(), "dark": bmesh.new(), "brown": bmesh.new()}
+    for i in range(1500):
+        a = random.uniform(0, math.tau)
+        h = random.uniform(0, 1)
+        z = top - h * 0.46
+        r = 0.18 + h * 0.1
+        x, y = neck.x + r * math.cos(a) * 1.05, neck.y + 0.02 + r * math.sin(a) * 0.82
+        if y < neck.y - 0.04 and abs(x - neck.x) < 0.11:
+            continue
+        out = mathutils.Vector((math.cos(a) + random.uniform(-0.3, 0.3), math.sin(a) + random.uniform(-0.3, 0.3), -random.uniform(0.5, 1.1)))
+        bm2 = layers[random.choice(["gray", "dark", "dark", "brown", "cream"])]
+        _tuft(bm2, mathutils.Vector((x, y, z)), out, random.uniform(0.04, 0.075), 0.017)
+    for i in range(70):   # lange Fransen am Saum
+        a = random.uniform(0, math.tau)
+        x, y = neck.x + 0.28 * math.cos(a) * 1.05, neck.y + 0.02 + 0.28 * math.sin(a) * 0.82
+        if y < neck.y - 0.04 and abs(x - neck.x) < 0.11:
+            continue
+        _tuft(layers[random.choice(["gray", "dark", "brown", "cream"])], mathutils.Vector((x, y, top - 0.46)), (0.12 * math.cos(a), 0.12 * math.sin(a), -1), random.uniform(0.12, 0.26), 0.014)
+    for k, mat in (("gray", gray), ("cream", cream), ("dark", dark), ("brown", _mat("fur_brown", (0.3, 0.2, 0.12), 0.95))):
+        parts.append(_mesh_obj("fur_" + k, layers[k], mat))
+    fur = _join(parts, "fur")
+    _fit(fur, neck)
+    _bone_parent(fur, rig, "spine_03")
+    return fur
+
+def add_skirt(rig):
+    """Zerrissener Fransenrock aus Lederstreifen um die Huefte."""
+    random.seed(11)
+    c = _group_center(rig, "pelvis")
+    leather, dark = _mat("skirt_leather", (0.13, 0.09, 0.07), 0.9), _mat("skirt_dark", (0.07, 0.06, 0.06), 0.9)
+    bm = bmesh.new()
+    n = 44
+    for i in range(n):
+        a = i / n * math.tau
+        x, y = c.x + 0.26 * math.cos(a), c.y + 0.2 * math.sin(a)
+        L = random.uniform(0.32, 0.55)
+        z = c.z + 0.04
+        m = mathutils.Matrix.Translation((x, y, z - L / 2)) @ mathutils.Matrix.Rotation(a, 4, "Z")
+        bmesh.ops.create_cube(bm, size=1.0, matrix=m @ mathutils.Matrix.Diagonal((0.006, 0.05, L, 1.0)))
+    bm2 = bmesh.new()
+    bmesh.ops.create_cone(bm2, cap_ends=False, segments=24, radius1=0.28, radius2=0.26, depth=0.1, matrix=mathutils.Matrix.Translation((c.x, c.y, c.z + 0.0)))
+    skirt = _join([_mesh_obj("skirt_strips", bm, leather), _mesh_obj("skirt_band", bm2, dark)], "skirt")
+    _fit(skirt, c)
+    _bone_parent(skirt, rig, "pelvis")
+    return skirt
+
+def add_facepaint(rig):
+    """Rote Kriegsbemalung quer ueber die Augen und ein Strich ueber die Nase (liegt knapp auf der Haut)."""
+    base = BASE
+    eyes = next(o for o in bpy.data.objects if o.type == "MESH" and o.name.endswith("low-poly"))
+    pts = [eyes.matrix_world @ mathutils.Vector(c) for c in eyes.bound_box]
+    e = sum(pts, mathutils.Vector()) / 8
+    bm = bmesh.new(); bm.from_mesh(_eval_mesh(base))
+    bm.faces.ensure_lookup_table()
+    keep = []
+    for f in bm.faces:
+        ctr = base.matrix_world @ f.calc_center_median()
+        if ctr.y > e.y + 0.01:
+            continue
+        near_eye = min(math.hypot(ctr.x - (e.x + dx), ctr.z - e.z) for dx in (-0.032 * SC, 0.032 * SC)) < 0.017 * SC
+        band = 0.012 * SC < ctr.z - e.z < 0.034 * SC and abs(ctr.x - e.x) < 0.075 * SC   # Streifen ueber den Augen
+        under = -0.036 * SC < ctr.z - e.z < -0.014 * SC and abs(ctr.x - e.x) < 0.075 * SC and not near_eye   # Streifen unter den Augen
+        stripe = abs(ctr.x - e.x) < 0.006 * SC and e.z - 0.05 * SC < ctr.z < e.z + 0.09 * SC
+        if (band or under or stripe) and not near_eye:
+            keep.append(f)
+    if not keep:
+        return None
+    out = bmesh.new()
+    vmap = {}
+    for f in keep:
+        vs = []
+        for v in f.verts:
+            if v.index not in vmap:
+                vmap[v.index] = out.verts.new(base.matrix_world @ (v.co + v.normal * 0.0015))
+            vs.append(vmap[v.index])
+        try:
+            out.faces.new(vs)
+        except ValueError:
+            pass
+    bm.free()
+    paint = _mesh_obj("facepaint", out, _mat("war_paint", (0.42, 0.03, 0.02), 0.7))
+    _bone_parent(paint, rig, "head")
+    return paint
+
+# Lebensphasen (Alter im MPFB-Wert: 0.1875 = 11 Jahre, 0.5 = 25 Jahre). Passend zum Konzept: Level 1 / 7 / 15 / 25.
+STAGES = {"kind": 0.12, "heranwachsend": 0.2, "teen": 0.32, "erwachsen": None}   # None = Alter der Figur selbst
 
 def find(kind, name):
     for p in AssetService.list_mhclo_assets(kind):
@@ -115,6 +259,9 @@ def build(name, spec):
     macro.update(dict(gender=spec["gender"], age=spec["age"], muscle=spec["muscle"], weight=spec["weight"], height=spec["height"]))
     base = HumanService.create_human(mask_helpers=True, detailed_helpers=False, extra_vertex_groups=False, feet_on_ground=True, scale=0.1, macro_detail_dict=macro)
     base.name = name
+    global BASE, SC
+    BASE = base
+    SC = max(0.5, min(1.1, base.dimensions.z / 1.8))
     skin = find_skin(spec["skin"])
     if skin:
         HumanService.set_character_skin(skin, base, skin_type="GAMEENGINE")
@@ -124,7 +271,7 @@ def build(name, spec):
     HumanService.add_mhclo_asset(find("hair", spec["hair"]), base, asset_type="Hair", material_type="GAMEENGINE")
     HumanService.add_mhclo_asset(find("eyes", "low-poly"), base, asset_type="Eyes", material_type="GAMEENGINE")
     for g in spec.get("gear", []):
-        {"staff": add_staff, "necklace": add_necklace}[g](rig)
+        {"staff": add_staff, "necklace": add_necklace, "fur": add_fur, "skirt": add_skirt, "facepaint": add_facepaint}[g](rig)
     for o in bpy.data.objects:
         if o.type == "MESH":
             for cname, col in spec.get("tint", {}).items():
@@ -167,6 +314,10 @@ def export(name, rig):
 if __name__ == "__main__":
     names = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else list(CHARACTERS)
     for n in names:
-        base, rig = build(n, CHARACTERS[n])
+        key, stage = (n.rsplit("_", 1) + [None])[:2] if n.rsplit("_", 1)[-1] in STAGES else (n, None)
+        spec = dict(CHARACTERS[key])
+        if stage and STAGES[stage] is not None:
+            spec["age"] = STAGES[stage]
+        base, rig = build(n, spec)
         export(n, rig)
         print("EXPORTED", n)
