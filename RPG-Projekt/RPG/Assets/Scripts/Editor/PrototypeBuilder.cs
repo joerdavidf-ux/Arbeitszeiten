@@ -53,8 +53,38 @@ public static class PrototypeBuilder
         Make("Fur", new Color(0.5f, 0.32f, 0.18f));
         MakeEmissive("FlameOrange", new Color(1f, 0.45f, 0.1f));
         MakeEmissive("FlameYellow", new Color(1f, 0.85f, 0.25f));
+        // Realistische PBR-Texturen (Poly Haven, CC0)
+        Tex("Grass", "ground", 10f, new Color(0.85f, 0.95f, 0.8f));
+        Tex("Dirt", "path", 6f, Color.white);
+        Tex("Wood", "bark", 2f, Color.white);
+        Tex("Stone", "rock", 2f, Color.white);
+        Tex("Straw", "thatch", 2f, Color.white);
+        Tex("Counter", "planks", 2f, Color.white);
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
+    }
+
+    static void Tex(string mat, string tex, float tiling, Color tint)
+    {
+        string dir = "Assets/Resources/Tex/";
+        foreach (var suf in new[] { "d", "n" })
+        {
+            string tp = dir + tex + "_" + suf + ".jpg";
+            var imp = AssetImporter.GetAtPath(tp) as TextureImporter;
+            if (imp == null) { AssetDatabase.ImportAsset(tp); imp = AssetImporter.GetAtPath(tp) as TextureImporter; }
+            if (imp == null) return;
+            imp.textureType = suf == "n" ? TextureImporterType.NormalMap : TextureImporterType.Default;
+            imp.maxTextureSize = 1024; imp.anisoLevel = 8;
+            imp.SaveAndReimport();
+        }
+        var m = AssetDatabase.LoadAssetAtPath<Material>("Assets/Resources/Mats/" + mat + ".mat");
+        var d = AssetDatabase.LoadAssetAtPath<Texture2D>(dir + tex + "_d.jpg");
+        var n = AssetDatabase.LoadAssetAtPath<Texture2D>(dir + tex + "_n.jpg");
+        m.SetTexture("_BaseMap", d); m.SetTextureScale("_BaseMap", new Vector2(tiling, tiling));
+        m.SetColor("_BaseColor", tint); m.color = tint;
+        if (n) { m.SetTexture("_BumpMap", n); m.SetTextureScale("_BumpMap", new Vector2(tiling, tiling)); m.EnableKeyword("_NORMALMAP"); m.SetFloat("_BumpScale", 1f); }
+        m.SetFloat("_Smoothness", 0.15f);
+        EditorUtility.SetDirty(m);
     }
 
     static void MakeEmissive(string name, Color c)
@@ -82,6 +112,21 @@ public static class PrototypeBuilder
             scenes = new[] { "Assets/Scenes/SampleScene.unity" },
             locationPathName = "Builds/WebGL",
             target = BuildTarget.WebGL,
+            options = BuildOptions.None
+        };
+        var rep = BuildPipeline.BuildPlayer(opts);
+        if (rep.summary.result != BuildResult.Succeeded) EditorApplication.Exit(1);
+    }
+
+    public static void BuildWindows()
+    {
+        MakeMaterials();
+        PlayerSettings.productName = "Schamanen-Prototyp";
+        var opts = new BuildPlayerOptions
+        {
+            scenes = new[] { "Assets/Scenes/SampleScene.unity" },
+            locationPathName = "Builds/Windows/Schamanen-Prototyp.exe",
+            target = BuildTarget.StandaloneWindows64,
             options = BuildOptions.None
         };
         var rep = BuildPipeline.BuildPlayer(opts);

@@ -45,6 +45,13 @@ public class ShamanGame : MonoBehaviour
     string[] dialogLines;
     string message = ""; float messageTimer;
     string hint = "";
+
+    // Inventar & Kamera
+    readonly Dictionary<string, int> inventory = new Dictionary<string, int>();
+    bool invOpen; float camZoom = 1f, camYaw;
+    static readonly Vector3 HerbSpot = new Vector3(-3f, 0, -6.8f);
+    void AddItem(string n, int c = 1) { inventory[n] = (inventory.TryGetValue(n, out var v) ? v : 0) + c; Say("+ " + c + "x " + n, 1.6f); }
+    void InitInventory() { inventory.Clear(); inventory["Schamanenstab"] = 1; inventory["Knochenkette"] = 1; inventory["Pelzmantel"] = 1; inventory["Wasserschlauch"] = 1; }
     int story;   // merkt sich Antworten im Gespraech (beeinflusst den Verlauf)
     GUIStyle big, mid, small, btn, field;
 
@@ -120,6 +127,17 @@ public class ShamanGame : MonoBehaviour
         var model = Instantiate(prefab, figure.transform);
         model.transform.localPosition = Vector3.zero;
         model.transform.localRotation = Quaternion.Euler(0, ModelYaw, 0);
+        // Blickrichtung des Modells aus den Fuessen bestimmen (Fussspitze zeigt nach vorn)
+        // und das Modell so drehen, dass es nach +Z (Laufrichtung der Figur) schaut.
+        {
+            var foot = FindDeep(model.transform, "foot_l"); var ball = FindDeep(model.transform, "ball_l");
+            if (foot && ball)
+            {
+                var d = ball.position - foot.position; d.y = 0;
+                if (d.sqrMagnitude > 1e-6f)
+                    model.transform.rotation = Quaternion.FromToRotation(d.normalized, figure.transform.forward) * model.transform.rotation;
+            }
+        }
         figureRoot = model.transform;
         figureStage = stage;
         foreach (var n in new[] { "thigh_l", "thigh_r", "calf_l", "calf_r", "upperarm_l", "upperarm_r", "lowerarm_l", "lowerarm_r", "spine_02", "head" })
@@ -155,7 +173,7 @@ public class ShamanGame : MonoBehaviour
     // ---------- Start ----------
     void Start()
     {
-        QualitySettings.SetQualityLevel(0, true);
+        QualitySettings.SetQualityLevel(QualitySettings.names.Length - 1, true);
         var cam = Camera.main;
         if (cam == null) { cam = new GameObject("Cam").AddComponent<Camera>(); cam.tag = "MainCamera"; }
         cam.clearFlags = CameraClearFlags.SolidColor;
@@ -208,7 +226,7 @@ public class ShamanGame : MonoBehaviour
 
     void StartCamp()
     {
-        level = previewLevel; xp = 0;
+        level = previewLevel; xp = 0; InitInventory();
         if (creatorRoot) creatorRoot.SetActive(false);
         if (campRoot == null) BuildCamp(); else campRoot.SetActive(true);
         state = State.Camp;
@@ -362,7 +380,9 @@ public class ShamanGame : MonoBehaviour
         }
         if (fireLight) fireLight.GetComponent<Light>().intensity = 2.6f + Mathf.PerlinNoise(Time.time * 6f, 0) * 1.2f;
 
+        if (kb.iKey.wasPressedThisFrame || (invOpen && kb.escapeKey.wasPressedThisFrame)) invOpen = !invOpen;
         if (dialogStep >= 0) { UpdateDialog(kb); AnimateWalk(); return; }
+        if (invOpen) { walkAmount = Mathf.MoveTowards(walkAmount, 0, 6f * Time.deltaTime); AnimateWalk(); UpdateCamera(); return; }
 
         Move(kb);
         AnimateWalk();
@@ -401,8 +421,21 @@ public class ShamanGame : MonoBehaviour
     void UpdateCamera()
     {
         var cam = Camera.main;
-        var want = figure.transform.position + new Vector3(0, 4.3f, -5.4f);
-        cam.transform.position = Vector3.Lerp(cam.transform.position, want, 5f * Time.deltaTime);
+        var mouse = Mouse.current;
+        if (mouse != null)
+        {
+            float sc = mouse.scroll.ReadValue().y;
+            if (Mathf.Abs(sc) > 0.01f) camZoom = Mathf.Clamp(camZoom - Mathf.Sign(sc) * 0.12f, 0.25f, 2.2f);
+            if (mouse.rightButton.isPressed) camYaw += mouse.delta.ReadValue().x * 0.25f;
+        }
+        var kb = Keyboard.current;
+        if (kb != null)
+        {
+            if (kb.equalsKey.isPressed || kb.numpadPlusKey.isPressed) camZoom = Mathf.Max(0.25f, camZoom - Time.deltaTime);
+            if (kb.minusKey.isPressed || kb.numpadMinusKey.isPressed) camZoom = Mathf.Min(2.2f, camZoom + Time.deltaTime);
+        }
+        var want = figure.transform.position + Quaternion.Euler(0, camYaw, 0) * (new Vector3(0, 4.3f, -5.4f) * camZoom);
+        cam.transform.position = Vector3.Lerp(cam.transform.position, want, 8f * Time.deltaTime);
         cam.transform.LookAt(figure.transform.position + Vector3.up * 1.2f);
     }
 
@@ -420,12 +453,17 @@ public class ShamanGame : MonoBehaviour
         else if (Vector3.Distance(pp, dummy.position) < 2.4f)
         {
             hint = "E: An der Puppe üben (+10 XP)";
-            if (act) { dummyHit = 0.5f; AddXp(10); Say("Treffer! +10 XP", 1.2f); }
+            if (act) { dummyHit = 0.5f; AddXp(10); Say("Treffer! +10 XP", 1.2f); if (Random.value < 0.35f) AddItem("Holzsplitter"); }
+        }
+        else if (Vector3.Distance(pp, HerbSpot) < 2.2f)
+        {
+            hint = "E: Kräuter sammeln";
+            if (act) AddItem("Heilkraut");
         }
         else if (!squirrelTamed && Vector3.Distance(pp, squirrel.position) < 2.6f)
         {
             hint = level >= 2 ? "E: Eichhörnchen zähmen" : "Das Eichhörnchen ist zu scheu (ab Level 2)";
-            if (act && level >= 2) { squirrelTamed = true; AddXp(40); Say("Du hast das Eichhörnchen gezähmt! Es folgt dir. (Q: als Späher losschicken)", 5f); }
+            if (act && level >= 2) { squirrelTamed = true; AddItem("Eichhörnchen-Freundschaft"); AddXp(40); Say("Du hast das Eichhörnchen gezähmt! Es folgt dir. (Q: als Späher losschicken)", 5f); }
             else if (act) Say("Es flüchtet. Du brauchst mehr Erfahrung (Level 2).", 2.5f);
         }
         else if (squirrelTamed) hint = "Q: Eichhörnchen als Späher losschicken";
@@ -549,7 +587,16 @@ public class ShamanGame : MonoBehaviour
         var bar = new Rect(20, h / 20f + 14, w * 0.25f, h / 60f);
         GUI.Box(bar, "");
         GUI.DrawTexture(new Rect(bar.x, bar.y, bar.width * xp / XpPerLevel, bar.height), Texture2D.whiteTexture);
-        GUI.Label(new Rect(20, h - h / 20f, w, h / 22f), "WASD laufen  |  Shift rennen  |  E sprechen/benutzen  |  L Level+1 (Test)", new GUIStyle(small) { alignment = TextAnchor.LowerLeft });
+        GUI.Label(new Rect(20, h - h / 20f, w, h / 22f), "WASD laufen | Shift rennen | E benutzen | I Inventar | Mausrad/+/- Zoom | Rechte Maustaste drehen | L Level+1 (Test)", new GUIStyle(small) { alignment = TextAnchor.LowerLeft });
+        if (invOpen)
+        {
+            GUI.Box(new Rect(w * 0.3f, h * 0.15f, w * 0.4f, h * 0.65f), "");
+            GUI.Label(new Rect(w * 0.3f, h * 0.16f, w * 0.4f, h * 0.08f), "Inventar", mid);
+            float yy = h * 0.26f;
+            var ls = new GUIStyle(small) { alignment = TextAnchor.MiddleLeft, fontSize = h / 34 };
+            foreach (var kv in inventory) { GUI.Label(new Rect(w * 0.33f, yy, w * 0.34f, h * 0.05f), kv.Key + (kv.Value > 1 ? "   x" + kv.Value : ""), ls); yy += h * 0.055f; }
+            GUI.Label(new Rect(w * 0.3f, h * 0.74f, w * 0.4f, h * 0.05f), "[I] schließen", small);
+        }
         if (message != "") GUI.Label(new Rect(0, h * 0.12f, w, h * 0.08f), message, mid);
         if (hint != "" && dialogStep < 0) GUI.Label(new Rect(0, h * 0.8f, w, h * 0.07f), hint, mid);
         if (dialogStep >= 0 && dialogStep < dialogLines.Length)
