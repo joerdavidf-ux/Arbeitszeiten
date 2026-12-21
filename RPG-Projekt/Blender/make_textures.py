@@ -145,3 +145,55 @@ def fx_textures(out_dir):
 if __name__ == "__main__":
     fx_textures(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "RPG", "Assets", "Resources", "Tex"))
     print("fx ok")
+
+def tent_hide(out_path, w=1024, h=1024, seed=50):
+    """Saubere, helle Zeltplane (Rentierleder) mit Naehten und bemalten Schamanen-Baendern.
+    u = einmal ein Sechstel rundherum, v = Boden (unten) bis Spitze (oben)."""
+    rnd = random.Random(seed)
+    n = noise(w, h, 5, seed, 4); f = noise(w, h, 60, seed + 1, 2)
+    base = np.array([0.80, 0.70, 0.55])
+    v = 0.93 + 0.1 * (n - 0.5) + 0.05 * (f - 0.5)
+    img = np.clip(base[None, None, :] * v[..., None], 0, 1)
+    im = Image.fromarray((img * 255).astype(np.uint8)).convert("RGB")
+    d = ImageDraw.Draw(im)
+    # Naehte (senkrecht und waagerecht, gestichelt)
+    for x in (int(w * 0.5),):
+        for y in range(0, h, 14):
+            d.line([(x, y), (x, y + 8)], fill=(110, 85, 60), width=3)
+    for yy in (0.33, 0.62):
+        y = int(h * (1 - yy))
+        for x in range(0, w, 16):
+            d.line([(x, y), (x + 9, y)], fill=(110, 85, 60), width=3)
+    red, black, ochre = (150, 40, 28), (35, 28, 24), (185, 120, 45)
+    def band(y0, y1):
+        d.rectangle([0, y0, w, y0 + 8], fill=black); d.rectangle([0, y1 - 8, w, y1], fill=black)
+        mid = (y0 + y1) // 2; amp = (y1 - y0) // 2 - 16
+        pts = []
+        for i in range(9):
+            x = i * w / 8
+            pts.append((x, mid + (amp if i % 2 else -amp)))
+        d.line(pts, fill=red, width=14)
+        for i in range(8):   # Sonnen-/Augensymbole zwischen den Zacken
+            cx = (i + 0.5) * w / 8; cy = mid + (-amp * 0.55 if i % 2 else amp * 0.55)
+            d.ellipse([cx - 13, cy - 13, cx + 13, cy + 13], outline=black, width=5)
+            d.ellipse([cx - 5, cy - 5, cx + 5, cy + 5], fill=ochre)
+    band(int(h * 0.80), int(h * 0.93))     # unteres Band
+    band(int(h * 0.30), int(h * 0.38))     # oberes Band
+    # Tier-Symbol (Rentier/Hirsch stilisiert) in der Mitte
+    cx, cy = w * 0.25, h * 0.6
+    d.line([(cx - 60, cy), (cx + 60, cy)], fill=red, width=10)
+    for k in (-40, 40):
+        d.line([(cx + k, cy), (cx + k, cy + 70)], fill=red, width=8)
+    d.line([(cx + 60, cy), (cx + 80, cy - 40)], fill=red, width=8)
+    for k in (0, 1, 2):
+        d.line([(cx + 80, cy - 40), (cx + 70 + k * 25, cy - 90 + k * 10)], fill=red, width=6)
+    d.ellipse([w * 0.75 - 45, h * 0.6 - 45, w * 0.75 + 45, h * 0.6 + 45], outline=black, width=9)   # Trommel/Sonne
+    for k in range(8):
+        a = k / 8 * math.tau
+        d.line([(w * 0.75 + 55 * math.cos(a), h * 0.6 + 55 * math.sin(a)), (w * 0.75 + 80 * math.cos(a), h * 0.6 + 80 * math.sin(a))], fill=black, width=7)
+    im = im.filter(ImageFilter.SMOOTH)
+    im.save(out_path, quality=92)
+
+if __name__ == "__main__":
+    tent_hide(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "RPG", "Assets", "Resources", "Tex", "tent_d.jpg"))
+    print("tent ok")

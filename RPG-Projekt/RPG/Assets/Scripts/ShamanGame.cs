@@ -13,7 +13,10 @@ public class ShamanGame : MonoBehaviour
     static readonly string[] StageSuffix = { "_kind", "_heranwachsend", "_teen", "" };
     // Koerpergroesse je Stufe relativ zum Erwachsenen (Kind, Heranwachsender, Teenager, Erwachsener)
     static readonly float[] StageHeight = { 0.55f, 0.74f, 0.88f, 1.0f };   // Kleinkind ~1 m, Heranwachsender ~1,35 m, Teenager ~1,6 m
-    const float AdultHeadHeight = 1.686f;   // Kopf-Knochen des Erwachsenen (m)
+    const float AdultHeadHeight = 1.686f;
+    // Groesse waechst mit jedem Level fliessend (Kinder schnell, spaeter langsamer): Level 1 = 55 %, Level 25 = 100 %
+    static float HeightFor(int lvl) { float t = Mathf.Clamp01((lvl - 1) / 24f); return Mathf.Lerp(0.55f, 1f, 1f - Mathf.Pow(1f - t, 1.5f)); }
+    float curHeight = -1f, modelUnitScale = 1f; Transform modelTf;   // Kopf-Knochen des Erwachsenen (m)
     static readonly string[] StageNames = { "Kleinkind", "Heranwachsender", "Teenager", "Erwachsener" };
     const float ModelYaw = 0f;           // falls das Modell falsch herum steht
     const float CampRadius = 100f;   // so weit darf man laufen (Lager + Wald + See)
@@ -180,7 +183,13 @@ public class ShamanGame : MonoBehaviour
             if (hb)
             {
                 float cur = hb.position.y - figure.transform.position.y;
-                if (cur > 0.05f) model.transform.localScale = Vector3.one * (StageHeight[stage] * AdultHeadHeight / cur);
+                if (cur > 0.05f)
+                {
+                    modelUnitScale = AdultHeadHeight / cur; modelTf = model.transform;
+                    float target = HeightFor(state == State.Creator ? previewLevel : level);
+                    if (curHeight < 0f || state == State.Creator) curHeight = target;
+                    model.transform.localScale = Vector3.one * (modelUnitScale * curHeight);
+                }
             }
         }
         SetupStaff(model.transform);
@@ -221,6 +230,15 @@ public class ShamanGame : MonoBehaviour
 
     void LateUpdate()
     {
+        if (modelTf != null && state != State.Creator)
+        {   // sichtbares, langsames Wachsen nach einem Levelaufstieg
+            float target = HeightFor(level);
+            if (Mathf.Abs(curHeight - target) > 0.0005f)
+            {
+                curHeight = Mathf.MoveTowards(curHeight, target, 0.06f * Time.deltaTime);
+                modelTf.localScale = Vector3.one * (modelUnitScale * curHeight);
+            }
+        }
         if (staffHolder == null || staffHand == null || figure == null) return;
         float run = Mathf.Clamp01(velocity.magnitude / 5f);
         float tilt = Mathf.Lerp(6f, 16f, run);
@@ -323,7 +341,7 @@ public class ShamanGame : MonoBehaviour
 
     void StartCampInner()
     {
-        level = previewLevel; xp = 0; InitInventory();
+        level = previewLevel; xp = 0; InitInventory(); curHeight = HeightFor(level);
         if (creatorRoot) creatorRoot.SetActive(false);
         if (campRoot == null) BuildCamp(); else campRoot.SetActive(true);
         state = State.Camp;
@@ -391,11 +409,8 @@ public class ShamanGame : MonoBehaviour
         var t = new GameObject("Zelt").transform; t.SetParent(parent, false); t.localPosition = pos; t.localRotation = Quaternion.Euler(0, yaw, 0);
         float R = 3.0f * s, H = 4.8f * s;
         var apex = new Vector3(0, H, 0);
-        // Fellhaut leicht eingesunken zwischen den Stangen: zwei Kegelstuecke
-        Cone(t, Vector3.zero, R, R * 0.55f, H * 0.42f, cloth, 36);
-        Cone(t, new Vector3(0, H * 0.42f, 0), R * 0.55f, 0.16f * s, H * 0.55f, cloth, 36);
-        Cone(t, new Vector3(0, 0.02f, 0), R * 1.012f, R * 0.95f, 0.35f * s, "TipiBand", 36);          // Saum
-        Cone(t, new Vector3(0, H * 0.55f, 0), R * 0.46f, R * 0.42f, 0.18f * s, "TipiBand", 36);       // Zierband
+        // Saubere, bemalte Lederplane, zwischen den Stangen leicht durchhaengend
+        TentSkin(t, R, H * 0.9f, 12, cloth);
         // Stangen: vom Boden ausserhalb der Haut durch die Spitze und darueber hinaus (gekreuzt)
         for (int i = 0; i < 12; i++)
         {
@@ -410,7 +425,7 @@ public class ShamanGame : MonoBehaviour
             var f = P(PrimitiveType.Cube, t, new Vector3(k * 0.32f * s, H * 0.86f, -0.32f * s), new Vector3(0.55f * s, 0.9f * s, 0.03f), cloth, new Vector3(-20, k * 35, k * 8));
         }
         // Eingang: offene Klappe
-        P(PrimitiveType.Cube, t, new Vector3(0, 0.75f * s, -R * 0.83f), new Vector3(0.9f * s, 1.5f * s, 0.05f), "Dark", new Vector3(-30, 0, 0));
+        P(PrimitiveType.Cube, t, new Vector3(0, 0.75f * s, -R * 0.87f), new Vector3(0.9f * s, 1.5f * s, 0.05f), "Dark", new Vector3(-31, 0, 0));
         P(PrimitiveType.Cube, t, new Vector3(0.55f * s, 0.8f * s, -R * 0.8f), new Vector3(0.6f * s, 1.5f * s, 0.04f), cloth, new Vector3(-30, -35, 0));
         // Heringe und Steine am Rand
         for (int i = 0; i < 14; i++)
@@ -423,6 +438,91 @@ public class ShamanGame : MonoBehaviour
         // Brennholz-Stapel neben dem Zelt
         for (int i = 0; i < 6; i++)
             P(PrimitiveType.Cylinder, t, new Vector3(R * 0.75f + (i % 3) * 0.17f, 0.09f + (i / 3) * 0.15f, -R * 0.8f), new Vector3(0.14f, 0.5f, 0.14f), "Wood", new Vector3(0, 0, 90));
+    }
+
+    // Rundhuette: Steinsockel, Wand aus Holzstaemmen, Strohdach mit Ueberstand, Tuer mit Rahmen
+    void Roundhouse(Transform parent, Vector3 pos, float yaw, float s, int seed)
+    {
+        var t = new GameObject("Rundhuette").transform; t.SetParent(parent, false); t.localPosition = pos; t.localRotation = Quaternion.Euler(0, yaw, 0);
+        var rnd = new System.Random(seed * 17 + 3);
+        float R = 2.7f * s, W = 1.9f * s;
+        // Sockel aus Feldsteinen
+        for (int i = 0; i < 26; i++)
+        {
+            float a = i / 26f * Mathf.PI * 2f;
+            float sz = (0.32f + (float)rnd.NextDouble() * 0.12f) * s;
+            P(PrimitiveType.Sphere, t, new Vector3(Mathf.Cos(a) * (R + 0.05f), 0.1f * s, Mathf.Sin(a) * (R + 0.05f)), new Vector3(sz * 1.3f, sz * 0.7f, sz), "Stone", new Vector3(0, -a * Mathf.Rad2Deg + (float)rnd.NextDouble() * 20f, 0));
+        }
+        // Innenwand (schliesst Luecken) + senkrechte Staemme
+        var inner = Cone(t, new Vector3(0, 0.15f * s, 0), R - 0.06f, R - 0.06f, W, "Wood", 32);
+        int logs = Mathf.RoundToInt(48 * s);
+        for (int i = 0; i < logs; i++)
+        {
+            float a = i / (float)logs * Mathf.PI * 2f;
+            if (Mathf.Abs(Mathf.DeltaAngle(a * Mathf.Rad2Deg, 270f)) < 13f) continue;   // Tuer (vorne = -Z)
+            float h = W * (0.97f + (float)rnd.NextDouble() * 0.06f);
+            P(PrimitiveType.Cylinder, t, new Vector3(Mathf.Cos(a) * R, 0.15f * s + h / 2f, Mathf.Sin(a) * R), new Vector3(0.2f * s, h / 2f, 0.2f * s), "Wood", new Vector3(0, (float)rnd.NextDouble() * 360f, 0));
+        }
+        // Querbalken oben
+        Cone(t, new Vector3(0, 0.15f * s + W - 0.12f * s, 0), R + 0.12f, R + 0.12f, 0.16f * s, "Counter", 32);
+        // Strohdach: zwei Lagen fuer Dicke, weit ueberstehend
+        float roofH = 2.9f * s;
+        Cone(t, new Vector3(0, 0.15f * s + W - 0.35f * s, 0), R + 0.95f * s, 0.25f * s, roofH, "Straw", 40);
+        Cone(t, new Vector3(0, 0.15f * s + W - 0.2f * s, 0), R + 0.8f * s, 0.22f * s, roofH * 0.97f, "Straw", 40);
+        Cone(t, new Vector3(0, 0.15f * s + W - 0.35f * s + roofH - 0.05f, 0), 0.3f * s, 0.05f * s, 0.45f * s, "Straw", 12);   // Dachspitze
+        // Dachkante (Unterseite, damit man nicht durchschaut)
+        var under = Cone(t, new Vector3(0, 0.15f * s + W - 0.36f * s, 0), R + 0.95f * s, R - 0.1f, 0.34f * s, "Straw", 40);
+        under.transform.localScale = new Vector3(1, 1, 1);
+        FlipMesh(under);
+        // Tuer: Rahmen + dunkle Oeffnung + Brettertuer halb offen
+        float dz = -R;
+        P(PrimitiveType.Cube, t, new Vector3(0, 0.15f * s + 0.8f * s, dz + 0.02f), new Vector3(0.95f * s, 1.6f * s, 0.05f), "Dark");
+        P(PrimitiveType.Cylinder, t, new Vector3(-0.55f * s, 0.15f * s + 0.9f * s, dz - 0.05f), new Vector3(0.14f * s, 0.9f * s, 0.14f * s), "Wood");
+        P(PrimitiveType.Cylinder, t, new Vector3(0.55f * s, 0.15f * s + 0.9f * s, dz - 0.05f), new Vector3(0.14f * s, 0.9f * s, 0.14f * s), "Wood");
+        P(PrimitiveType.Cylinder, t, new Vector3(0, 0.15f * s + 1.75f * s, dz - 0.05f), new Vector3(0.13f * s, 0.7f * s, 0.13f * s), "Wood", new Vector3(0, 0, 90));
+        P(PrimitiveType.Cube, t, new Vector3(0.75f * s, 0.15f * s + 0.78f * s, dz - 0.3f * s), new Vector3(0.85f * s, 1.55f * s, 0.07f), "Counter", new Vector3(0, -65, 0));
+        // Fell ueber der Tuer, Brennholz, Schaedel-/Kraeuterbuendel
+        P(PrimitiveType.Cube, t, new Vector3(0, 0.15f * s + 1.95f * s, dz - 0.12f), new Vector3(0.7f * s, 0.3f * s, 0.04f), "Fur", new Vector3(-10, 0, 0));
+        for (int i = 0; i < 9; i++)
+            P(PrimitiveType.Cylinder, t, new Vector3(R * 0.62f + (i % 3) * 0.2f * s, (0.1f + (i / 3) * 0.19f) * s, dz + 0.45f * s), new Vector3(0.18f * s, 0.45f * s, 0.18f * s), "Wood", new Vector3(90, 0, 0));
+        if (seed % 2 == 0) NatFit("wooden_barrels_01", t, new Vector3(-R * 0.75f, 0, dz + 0.5f * s), (float)rnd.NextDouble() * 360f, 1.0f);
+    }
+
+    static void TentSkin(Transform t, float R, float H, int poles, string mat)
+    {
+        int seg = poles * 6, rings = 8;
+        var v = new List<Vector3>(); var uv = new List<Vector2>(); var tri = new List<int>();
+        for (int r = 0; r <= rings; r++)
+        {
+            float f = r / (float)rings;                     // 0 = Boden, 1 = oben
+            for (int i = 0; i <= seg; i++)
+            {
+                float a = i / (float)seg * Mathf.PI * 2f + 0.13f;
+                float between = Mathf.Abs(Mathf.Sin((i / 6f) * Mathf.PI));   // 0 an Stange, 1 dazwischen
+                float rad = R * (1f - f * 0.94f) * (1f - 0.035f * between * Mathf.Sin(f * Mathf.PI));
+                v.Add(new Vector3(Mathf.Cos(a) * rad, f * H, Mathf.Sin(a) * rad));
+                uv.Add(new Vector2(i / (float)seg * 6f, f));
+            }
+        }
+        int row = seg + 1;
+        for (int r = 0; r < rings; r++)
+            for (int i = 0; i < seg; i++)
+            {
+                int a0 = r * row + i, b0 = a0 + 1, a1 = a0 + row, b1 = a1 + 1;
+                tri.AddRange(new[] { a0, a1, b0, b0, a1, b1 });
+            }
+        var m = new Mesh { vertices = v.ToArray(), uv = uv.ToArray(), triangles = tri.ToArray() };
+        m.RecalculateNormals(); m.RecalculateTangents(); m.RecalculateBounds();
+        var g = new GameObject("Zeltplane"); g.transform.SetParent(t, false);
+        g.AddComponent<MeshFilter>().sharedMesh = m;
+        var mr = g.AddComponent<MeshRenderer>(); var mt = Mat(mat); if (mt) mr.sharedMaterial = mt;
+    }
+
+    static void FlipMesh(GameObject g)
+    {
+        var mf = g.GetComponent<MeshFilter>(); var m = mf.sharedMesh;
+        var tr = m.triangles; for (int i = 0; i < tr.Length; i += 3) { var x = tr[i]; tr[i] = tr[i + 1]; tr[i + 1] = x; }
+        m.triangles = tr; m.RecalculateNormals();
     }
 
     void Totem(Transform parent, Vector3 pos, float yaw)
@@ -602,7 +702,7 @@ public class ShamanGame : MonoBehaviour
         {
             float a = (i / 6f) * Mathf.PI * 2f + 0.25f;
             if (i == 3) continue;   // hier steht der Zugang
-            Tipi(r, new Vector3(Mathf.Cos(a) * 13.5f, 0, Mathf.Sin(a) * 13.5f), -a * Mathf.Rad2Deg + 90f, i == 1 ? 1.35f : 1f, cloth[i]);
+            Tipi(r, new Vector3(Mathf.Cos(a) * 13.5f, 0, Mathf.Sin(a) * 13.5f), -a * Mathf.Rad2Deg + 90f, i == 1 ? 1.35f : 1f, "Tent");
         }
         // Totems, Gestelle, Kraeuterecke
         Totem(r, new Vector3(-5.5f, 0, 5.5f), 180f - 35f);
@@ -762,10 +862,10 @@ public class ShamanGame : MonoBehaviour
             if (kb.equalsKey.isPressed || kb.numpadPlusKey.isPressed) camZoom = Mathf.Max(0.25f, camZoom - Time.deltaTime);
             if (kb.minusKey.isPressed || kb.numpadMinusKey.isPressed) camZoom = Mathf.Min(2.2f, camZoom + Time.deltaTime);
         }
-        float hs = StageHeight[figureStage];
-        var want = figure.transform.position + Quaternion.Euler(0, camYaw, 0) * (new Vector3(0, 4.3f, -5.4f) * camZoom * (0.45f + 0.55f * hs));
+        float hs = curHeight > 0f ? curHeight : StageHeight[figureStage];
+        var want = figure.transform.position + Quaternion.Euler(0, camYaw, 0) * (new Vector3(0, 4.3f, -5.4f) * camZoom * (0.75f + 0.25f * hs));
         cam.transform.position = Vector3.Lerp(cam.transform.position, want, 8f * Time.deltaTime);
-        cam.transform.LookAt(figure.transform.position + Vector3.up * 1.2f * hs);
+        cam.transform.LookAt(figure.transform.position + Vector3.up * 1.2f * (0.6f + 0.4f * hs));
     }
 
     // ---------- Interaktionen ----------
@@ -910,7 +1010,7 @@ public class ShamanGame : MonoBehaviour
         var diagStyle = new GUIStyle(small) { alignment = TextAnchor.LowerRight, fontSize = Mathf.Max(11, h / 70) };
         var rp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline;
         var cams = FindObjectsByType<Camera>(FindObjectsSortMode.None);
-        GUI.Label(new Rect(0, h - h / 12f, w - 10, h / 14f), "VERSION 10 | GPU: " + SystemInfo.graphicsDeviceName + " | API: " + SystemInfo.graphicsDeviceType + " | RP: " + (rp ? rp.name : "KEINE") + " | Qualitaet: " + QualitySettings.names[QualitySettings.GetQualityLevel()] + " | Kameras: " + cams.Length + (cams.Length > 0 ? " (enabled=" + cams[0].enabled + ", Objekte=" + FindObjectsByType<Renderer>(FindObjectsSortMode.None).Length + ")" : ""), diagStyle);
+        GUI.Label(new Rect(0, h - h / 12f, w - 10, h / 14f), "VERSION 11 | GPU: " + SystemInfo.graphicsDeviceName + " | API: " + SystemInfo.graphicsDeviceType + " | RP: " + (rp ? rp.name : "KEINE") + " | Qualitaet: " + QualitySettings.names[QualitySettings.GetQualityLevel()] + " | Kameras: " + cams.Length + (cams.Length > 0 ? " (enabled=" + cams[0].enabled + ", Objekte=" + FindObjectsByType<Renderer>(FindObjectsSortMode.None).Length + ")" : ""), diagStyle);
         if (menuOpen)
         {
             GUI.Box(new Rect(w * 0.35f, h * 0.25f, w * 0.3f, h * 0.5f), "");

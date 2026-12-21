@@ -51,6 +51,7 @@ public static class PrototypeBuilder
         Make("TipiBand", new Color(0.35f, 0.22f, 0.14f));
         Make("Straw", new Color(0.82f, 0.7f, 0.35f));
         Make("Fur", new Color(0.5f, 0.32f, 0.18f));
+        Make("Tent", new Color(1f, 1f, 1f));
         Make("Water", new Color(0.1f, 0.17f, 0.18f));
         Make("Mountain", new Color(0.42f, 0.44f, 0.46f));
         Make("Snow", new Color(0.92f, 0.94f, 0.97f));
@@ -71,6 +72,7 @@ public static class PrototypeBuilder
         Particle("FxSpark", "fx_spark", true);
         Particle("FxSmoke", "fx_smoke", false);
         MakeEmissive("Embers", new Color(1f, 0.32f, 0.06f));
+        Tex("Tent", "tent", 1f, Color.white);
         Tex("Mountain", "rock", 6f, new Color(0.62f, 0.64f, 0.68f));
         { var w = AssetDatabase.LoadAssetAtPath<Material>("Assets/Resources/Mats/Water.mat"); w.SetFloat("_Smoothness", 0.93f); w.SetFloat("_Metallic", 0.1f); EditorUtility.SetDirty(w); }
         AssetDatabase.SaveAssets();
