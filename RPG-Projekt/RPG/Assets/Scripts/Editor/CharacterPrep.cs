@@ -30,8 +30,35 @@ public static class CharacterPrep
         return res;
     }
 
+    static AnimationClip Clip(string fbx)
+    {
+        foreach (var o in AssetDatabase.LoadAllAssetsAtPath(fbx)) if (o is AnimationClip c && !c.name.StartsWith("__preview__")) return c;
+        Debug.LogWarning("Clip fehlt: " + fbx); return null;
+    }
+
+    static void MakeController(string g)
+    {
+        string dir = "Assets/Resources/Anim/";
+        var idle = Clip(dir + "Human" + g + "@Idle01.fbx");
+        var walk = Clip(dir + "Human" + g + "@Walk01_Forward.fbx");
+        var run = Clip(dir + "Human" + g + "@Run01_Forward.fbx");
+        if (idle == null || walk == null || run == null) return;
+        string path = dir + "Locomotion_" + g + ".controller";
+        AssetDatabase.DeleteAsset(path);
+        var c = UnityEditor.Animations.AnimatorController.CreateAnimatorControllerAtPath(path);
+        c.AddParameter("Speed", AnimatorControllerParameterType.Float);
+        UnityEditor.Animations.BlendTree bt;
+        var st = c.CreateBlendTreeInController("Move", out bt);
+        bt.blendParameter = "Speed"; bt.useAutomaticThresholds = false;
+        bt.AddChild(idle, 0f); bt.AddChild(walk, 2f); bt.AddChild(run, 5f);
+        c.layers[0].stateMachine.defaultState = st;
+        EditorUtility.SetDirty(c);
+        Debug.Log("CONTROLLER " + path);
+    }
+
     public static void Process()
     {
+        if (Directory.Exists("Assets/Resources/Anim")) { AssetDatabase.Refresh(); MakeController("M"); MakeController("F"); AssetDatabase.SaveAssets(); }
         foreach (var d in new[] { "Assets/Resources/Characters", "Assets/Resources/Nature" }) { Dir = d; ProcessDir(); }
     }
 
@@ -82,7 +109,19 @@ public static class CharacterPrep
                 EditorUtility.SetDirty(mat);
                 imp.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), kv.Key), mat);
             }
+            if (Dir.EndsWith("Characters"))
+            {
+                imp.animationType = ModelImporterAnimationType.Human;
+                imp.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+                imp.importAnimation = false;
+            }
             imp.SaveAndReimport();
+            if (Dir.EndsWith("Characters"))
+            {
+                bool ok = false;
+                foreach (var o in AssetDatabase.LoadAllAssetsAtPath(fbx)) if (o is Avatar av) ok = av.isValid && av.isHuman;
+                Debug.Log("AVATAR " + model + " humanoid=" + ok);
+            }
             Debug.Log("PREP " + model + " " + entries.Count + " Materialien");
         }
         AssetDatabase.SaveAssets();

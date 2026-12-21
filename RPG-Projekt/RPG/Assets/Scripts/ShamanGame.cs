@@ -29,6 +29,7 @@ public class ShamanGame : MonoBehaviour
     readonly Dictionary<string, Transform> bones = new Dictionary<string, Transform>();
     readonly Dictionary<Transform, Quaternion> restLocal = new Dictionary<Transform, Quaternion>();
     float walkPhase, walkAmount;
+    Animator anim;   // echte Animation (Humanoid) statt selbstgebauter Beinbewegung
     Vector3 velocity;
 
     // Lager
@@ -114,6 +115,18 @@ public class ShamanGame : MonoBehaviour
 
     string ModelName(int stage) { return (female ? "schamanin" : "schamane") + StageSuffix[stage]; }
 
+    // Haengt die Kevin-Iglesias-Animationen (Idle/Walk/Run) an ein Humanoid-Modell. Gibt null zurueck, wenn nicht moeglich.
+    static Animator SetupAnimator(GameObject model, bool fem)
+    {
+        var a = model.GetComponent<Animator>();
+        var ctrl = Resources.Load<RuntimeAnimatorController>("Anim/Locomotion_" + (fem ? "F" : "M"));
+        if (a == null || ctrl == null || a.avatar == null || !a.avatar.isValid || !a.avatar.isHuman) return null;
+        a.runtimeAnimatorController = ctrl;
+        a.applyRootMotion = false;
+        a.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+        return a;
+    }
+
     // ---------- Figur laden ----------
     void SpawnFigure(Transform parent, Vector3 pos, int stage, bool animated)
     {
@@ -140,6 +153,7 @@ public class ShamanGame : MonoBehaviour
         }
         figureRoot = model.transform;
         figureStage = stage;
+        anim = SetupAnimator(model, female);
         foreach (var n in new[] { "thigh_l", "thigh_r", "calf_l", "calf_r", "upperarm_l", "upperarm_r", "lowerarm_l", "lowerarm_r", "spine_02", "head" })
         {
             var b = FindDeep(figureRoot, n);
@@ -162,6 +176,13 @@ public class ShamanGame : MonoBehaviour
     void AnimateWalk()
     {
         if (!figure) return;
+        if (anim != null)
+        {
+            float target = (dialogStep >= 0 || invOpen || state == State.Creator) ? 0f : velocity.magnitude;
+            if (debugWalk) target = 2f;
+            anim.SetFloat("Speed", target, 0.12f, Time.deltaTime);
+            return;
+        }
         // Die Haut dieses Modells verformt sich ca. 2,5-fach staerker als der Knochen -> kleine Winkel (in Blender geprueft)
         float a = Mathf.Sin(walkPhase) * 12f * walkAmount;
         Swing("thigh_l", a); Swing("thigh_r", -a);
@@ -413,6 +434,7 @@ public class ShamanGame : MonoBehaviour
         {
             var m = Instantiate(em, holder);
             m.transform.localPosition = Vector3.zero; m.transform.localRotation = Quaternion.identity;
+            SetupAnimator(m, false);
             var fo = FindDeep(m.transform, "foot_l"); var ba = FindDeep(m.transform, "ball_l");
             if (fo && ba) { var d = ba.position - fo.position; d.y = 0; if (d.sqrMagnitude > 1e-6f) m.transform.rotation = Quaternion.FromToRotation(d.normalized, Vector3.forward) * m.transform.rotation; }
             foreach (var rd in m.GetComponentsInChildren<Renderer>()) rd.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
@@ -479,7 +501,7 @@ public class ShamanGame : MonoBehaviour
         if (kb.wKey.isPressed || kb.upArrowKey.isPressed) inp.y += 1;
         if (kb.sKey.isPressed || kb.downArrowKey.isPressed) inp.y -= 1;
         if (inp.sqrMagnitude > 1) inp.Normalize();
-        float speed = (kb.leftShiftKey.isPressed ? 6.5f : 3.6f);
+        float speed = (kb.leftShiftKey.isPressed ? 5f : 2.0f);
         var target = new Vector3(inp.x, 0, inp.y) * speed;
         velocity = Vector3.MoveTowards(velocity, target, 25f * Time.deltaTime);
         var p = figure.transform.position + velocity * Time.deltaTime;
@@ -490,7 +512,7 @@ public class ShamanGame : MonoBehaviour
         if (fromFire.magnitude < 1.8f) { fromFire = fromFire.normalized * 1.8f; p.x = fromFire.x; p.z = fromFire.y; }
         figure.transform.position = p;
         float sp = velocity.magnitude;
-        walkAmount = Mathf.MoveTowards(walkAmount, Mathf.Clamp01(sp / 3.6f), 6f * Time.deltaTime);
+        walkAmount = Mathf.MoveTowards(walkAmount, Mathf.Clamp01(sp / 2f), 6f * Time.deltaTime);
         walkPhase += sp * 2.6f * Time.deltaTime;
         if (sp > 0.2f)
             figure.transform.rotation = Quaternion.Slerp(figure.transform.rotation, Quaternion.LookRotation(velocity.normalized), 12f * Time.deltaTime);
@@ -659,7 +681,7 @@ public class ShamanGame : MonoBehaviour
         var diagStyle = new GUIStyle(small) { alignment = TextAnchor.LowerRight, fontSize = Mathf.Max(11, h / 70) };
         var rp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline;
         var cams = FindObjectsByType<Camera>(FindObjectsSortMode.None);
-        GUI.Label(new Rect(0, h - h / 12f, w - 10, h / 14f), "VERSION 6 | GPU: " + SystemInfo.graphicsDeviceName + " | API: " + SystemInfo.graphicsDeviceType + " | RP: " + (rp ? rp.name : "KEINE") + " | Qualitaet: " + QualitySettings.names[QualitySettings.GetQualityLevel()] + " | Kameras: " + cams.Length + (cams.Length > 0 ? " (enabled=" + cams[0].enabled + ", Objekte=" + FindObjectsByType<Renderer>(FindObjectsSortMode.None).Length + ")" : ""), diagStyle);
+        GUI.Label(new Rect(0, h - h / 12f, w - 10, h / 14f), "VERSION 7 | GPU: " + SystemInfo.graphicsDeviceName + " | API: " + SystemInfo.graphicsDeviceType + " | RP: " + (rp ? rp.name : "KEINE") + " | Qualitaet: " + QualitySettings.names[QualitySettings.GetQualityLevel()] + " | Kameras: " + cams.Length + (cams.Length > 0 ? " (enabled=" + cams[0].enabled + ", Objekte=" + FindObjectsByType<Renderer>(FindObjectsSortMode.None).Length + ")" : ""), diagStyle);
         if (state == State.Creator) { CreatorGUI(w, h); return; }
 
         // HUD
