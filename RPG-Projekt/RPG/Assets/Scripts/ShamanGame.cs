@@ -49,7 +49,7 @@ public class ShamanGame : MonoBehaviour
 
     // Inventar & Kamera
     readonly Dictionary<string, int> inventory = new Dictionary<string, int>();
-    bool debugWalk; bool invOpen; float camZoom = 1f, camYaw;
+    bool debugWalk; bool invOpen; bool menuOpen; float camZoom = 1f, camYaw;
     static readonly Vector3 HerbSpot = new Vector3(-3f, 0, -6.8f);
     void AddItem(string n, int c = 1) { inventory[n] = (inventory.TryGetValue(n, out var v) ? v : 0) + c; Say("+ " + c + "x " + n, 1.6f); }
     void InitInventory() { inventory.Clear(); inventory["Schamanenstab"] = 1; inventory["Knochenkette"] = 1; inventory["Pelzmantel"] = 1; inventory["Wasserschlauch"] = 1; }
@@ -159,7 +159,51 @@ public class ShamanGame : MonoBehaviour
             var b = FindDeep(figureRoot, n);
             if (b) { bones[n] = b; restLocal[b] = b.localRotation; }
         }
+        SetupStaff(model.transform);
         foreach (var r in figure.GetComponentsInChildren<Renderer>()) { r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On; }
+    }
+
+    // ---------- Stab: wird nicht mehr mit der Hand verformt, sondern aufrecht gehalten ----------
+    Transform staffHolder, staffHand; float staffRestY;
+    void SetupStaff(Transform model)
+    {
+        staffHolder = null; staffHand = null;
+        SkinnedMeshRenderer smr = null;
+        foreach (var r in model.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            if (r.name.ToLower().Contains("staff")) { smr = r; break; }
+        var hand = FindDeep(model, "hand_r");
+        if (smr == null || hand == null) return;
+        var sk = smr.transform;
+        var pivotLocal = sk.InverseTransformPoint(hand.position);
+        var mesh = smr.sharedMesh; var mats = smr.sharedMaterials;
+        smr.enabled = false;
+        staffHolder = new GameObject("StabHalter").transform;
+        staffHolder.SetParent(figure.transform, false);
+        var vis = new GameObject("Stab");
+        vis.transform.SetParent(staffHolder, false);
+        vis.AddComponent<MeshFilter>().sharedMesh = mesh;
+        var mr = vis.AddComponent<MeshRenderer>(); mr.sharedMaterials = mats;
+        mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+        var ls = sk.lossyScale;
+        vis.transform.localScale = ls;
+        vis.transform.rotation = sk.rotation;       // wie im Modell
+        staffHolder.position = hand.position;
+        staffHolder.rotation = model.rotation;       // Halter richtet sich am Modell aus
+        vis.transform.rotation = sk.rotation;
+        vis.transform.position = hand.position;
+        vis.transform.position -= vis.transform.rotation * Vector3.Scale(pivotLocal, ls);
+        staffHand = hand; staffRestY = hand.position.y - figure.transform.position.y;
+    }
+
+    void LateUpdate()
+    {
+        if (staffHolder == null || staffHand == null || figure == null) return;
+        float run = Mathf.Clamp01(velocity.magnitude / 5f);
+        float tilt = Mathf.Lerp(6f, 16f, run);
+        var hp = staffHand.position;
+        float y = figure.transform.position.y + Mathf.Lerp(staffRestY, hp.y - figure.transform.position.y, 0.3f);
+        staffHolder.position = new Vector3(hp.x, y, hp.z);
+        staffHolder.rotation = Quaternion.AngleAxis(tilt, figure.transform.right) * figureRoot.rotation;
     }
 
     // Dreht einen Knochen um die Querachse der Figur (Welt), relativ zur Ruhepose.
@@ -457,6 +501,8 @@ public class ShamanGame : MonoBehaviour
         var kb = Keyboard.current;
         if (kb == null) return;
         if (messageTimer > 0) { messageTimer -= Time.deltaTime; if (messageTimer <= 0) message = ""; }
+        if (kb.escapeKey.wasPressedThisFrame) { if (menuOpen) menuOpen = false; else if (invOpen) invOpen = false; else menuOpen = true; }
+        if (menuOpen) { if (anim != null) anim.SetFloat("Speed", 0f, 0.12f, Time.deltaTime); return; }
 
         if (state == State.Creator) { UpdateCreator(); if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame) { if (string.IsNullOrWhiteSpace(playerName)) playerName = "Namenlos"; previewLevel = 1; StartCamp(); } return; }
 
@@ -468,7 +514,7 @@ public class ShamanGame : MonoBehaviour
         }
         if (fireLight) fireLight.GetComponent<Light>().intensity = 2.6f + Mathf.PerlinNoise(Time.time * 6f, 0) * 1.2f;
 
-        if (kb.iKey.wasPressedThisFrame || (invOpen && kb.escapeKey.wasPressedThisFrame)) invOpen = !invOpen;
+        if (kb.iKey.wasPressedThisFrame) invOpen = !invOpen;
         if (dialogStep >= 0) { UpdateDialog(kb); AnimateWalk(); return; }
         if (invOpen) { walkAmount = Mathf.MoveTowards(walkAmount, 0, 6f * Time.deltaTime); AnimateWalk(); UpdateCamera(); return; }
 
@@ -681,7 +727,16 @@ public class ShamanGame : MonoBehaviour
         var diagStyle = new GUIStyle(small) { alignment = TextAnchor.LowerRight, fontSize = Mathf.Max(11, h / 70) };
         var rp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline;
         var cams = FindObjectsByType<Camera>(FindObjectsSortMode.None);
-        GUI.Label(new Rect(0, h - h / 12f, w - 10, h / 14f), "VERSION 7 | GPU: " + SystemInfo.graphicsDeviceName + " | API: " + SystemInfo.graphicsDeviceType + " | RP: " + (rp ? rp.name : "KEINE") + " | Qualitaet: " + QualitySettings.names[QualitySettings.GetQualityLevel()] + " | Kameras: " + cams.Length + (cams.Length > 0 ? " (enabled=" + cams[0].enabled + ", Objekte=" + FindObjectsByType<Renderer>(FindObjectsSortMode.None).Length + ")" : ""), diagStyle);
+        GUI.Label(new Rect(0, h - h / 12f, w - 10, h / 14f), "VERSION 8 | GPU: " + SystemInfo.graphicsDeviceName + " | API: " + SystemInfo.graphicsDeviceType + " | RP: " + (rp ? rp.name : "KEINE") + " | Qualitaet: " + QualitySettings.names[QualitySettings.GetQualityLevel()] + " | Kameras: " + cams.Length + (cams.Length > 0 ? " (enabled=" + cams[0].enabled + ", Objekte=" + FindObjectsByType<Renderer>(FindObjectsSortMode.None).Length + ")" : ""), diagStyle);
+        if (menuOpen)
+        {
+            GUI.Box(new Rect(w * 0.35f, h * 0.25f, w * 0.3f, h * 0.5f), "");
+            GUI.Label(new Rect(w * 0.35f, h * 0.27f, w * 0.3f, h * 0.1f), "Pause", big);
+            if (GUI.Button(new Rect(w * 0.4f, h * 0.40f, w * 0.2f, h * 0.08f), "Weiter", btn)) menuOpen = false;
+            GUI.enabled = false; GUI.Button(new Rect(w * 0.4f, h * 0.51f, w * 0.2f, h * 0.08f), "Speichern (bald)", btn); GUI.enabled = true;
+            if (GUI.Button(new Rect(w * 0.4f, h * 0.62f, w * 0.2f, h * 0.08f), "Spiel beenden", btn)) Application.Quit();
+            return;
+        }
         if (state == State.Creator) { CreatorGUI(w, h); return; }
 
         // HUD
@@ -691,7 +746,7 @@ public class ShamanGame : MonoBehaviour
         var bar = new Rect(20, h / 20f + 14, w * 0.25f, h / 60f);
         GUI.Box(bar, "");
         GUI.DrawTexture(new Rect(bar.x, bar.y, bar.width * xp / XpPerLevel, bar.height), Texture2D.whiteTexture);
-        GUI.Label(new Rect(20, h - h / 20f, w, h / 22f), "WASD laufen | Shift rennen | E benutzen | I Inventar | Mausrad/+/- Zoom | Rechte Maustaste drehen | L Level+1 (Test)", new GUIStyle(small) { alignment = TextAnchor.LowerLeft });
+        GUI.Label(new Rect(20, h - h / 20f, w, h / 22f), "WASD laufen | Shift rennen | E benutzen | I Inventar | Esc Menue | Mausrad/+/- Zoom | Rechte Maustaste drehen | L Level+1 (Test)", new GUIStyle(small) { alignment = TextAnchor.LowerLeft });
         if (invOpen)
         {
             GUI.Box(new Rect(w * 0.3f, h * 0.15f, w * 0.4f, h * 0.65f), "");

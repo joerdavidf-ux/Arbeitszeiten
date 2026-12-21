@@ -260,11 +260,15 @@ def build(name, spec):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     macro = TargetService.get_default_macro_info_dict()
     macro.update(dict(gender=spec["gender"], age=spec["age"], muscle=spec["muscle"], weight=spec["weight"], height=spec["height"]))
-    base = HumanService.create_human(mask_helpers=True, detailed_helpers=False, extra_vertex_groups=False, feet_on_ground=False, scale=0.1, macro_detail_dict=macro)
+    base = HumanService.create_human(mask_helpers=True, detailed_helpers=True, extra_vertex_groups=True, feet_on_ground=False, scale=0.1, macro_detail_dict=macro)
     base.name = name
     global BASE, SC
     BASE = base
-    SC = max(0.5, min(1.1, base.dimensions.z / 1.8))
+    bpy.context.view_layer.update()
+    _m = base.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()   # sichtbare Form inkl. Shape Keys (base.dimensions ignoriert sie!)
+    _z = [v.co.z for v in _m.vertices]
+    SC = max(0.5, min(1.1, (max(_z) - min(_z)) / 1.8))
+    print("SC", SC)
     skin = find_skin(spec["skin"])
     if skin:
         HumanService.set_character_skin(skin, base, skin_type="GAMEENGINE")
