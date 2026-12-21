@@ -48,7 +48,7 @@ public class ShamanGame : MonoBehaviour
 
     // Inventar & Kamera
     readonly Dictionary<string, int> inventory = new Dictionary<string, int>();
-    bool invOpen; float camZoom = 1f, camYaw;
+    bool debugWalk; bool invOpen; float camZoom = 1f, camYaw;
     static readonly Vector3 HerbSpot = new Vector3(-3f, 0, -6.8f);
     void AddItem(string n, int c = 1) { inventory[n] = (inventory.TryGetValue(n, out var v) ? v : 0) + c; Say("+ " + c + "x " + n, 1.6f); }
     void InitInventory() { inventory.Clear(); inventory["Schamanenstab"] = 1; inventory["Knochenkette"] = 1; inventory["Pelzmantel"] = 1; inventory["Wasserschlauch"] = 1; }
@@ -450,6 +450,18 @@ public class ShamanGame : MonoBehaviour
         if (dialogStep >= 0) { UpdateDialog(kb); AnimateWalk(); return; }
         if (invOpen) { walkAmount = Mathf.MoveTowards(walkAmount, 0, 6f * Time.deltaTime); AnimateWalk(); UpdateCamera(); return; }
 
+        if (kb.f2Key.wasPressedThisFrame) debugWalk = !debugWalk;
+        if (debugWalk)
+        {
+            if (kb.digit1Key.wasPressedThisFrame) walkPhase = Mathf.PI / 2;
+            if (kb.digit2Key.wasPressedThisFrame) walkPhase = -Mathf.PI / 2;
+            if (kb.digit3Key.wasPressedThisFrame) walkPhase = 0;
+            walkAmount = 1; AnimateWalk();
+            var c = Camera.main; var fp = figure.transform.position;
+            c.transform.position = fp + figure.transform.right * 3.2f + Vector3.up * 0.9f;
+            c.transform.LookAt(fp + Vector3.up * 0.8f);
+            return;
+        }
         Move(kb);
         AnimateWalk();
         UpdateCamera();
@@ -647,7 +659,7 @@ public class ShamanGame : MonoBehaviour
         var diagStyle = new GUIStyle(small) { alignment = TextAnchor.LowerRight, fontSize = Mathf.Max(11, h / 70) };
         var rp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline;
         var cams = FindObjectsByType<Camera>(FindObjectsSortMode.None);
-        GUI.Label(new Rect(0, h - h / 12f, w - 10, h / 14f), "GPU: " + SystemInfo.graphicsDeviceName + " | API: " + SystemInfo.graphicsDeviceType + " | RP: " + (rp ? rp.name : "KEINE") + " | Qualitaet: " + QualitySettings.names[QualitySettings.GetQualityLevel()] + " | Kameras: " + cams.Length + (cams.Length > 0 ? " (enabled=" + cams[0].enabled + ", Objekte=" + FindObjectsByType<Renderer>(FindObjectsSortMode.None).Length + ")" : ""), diagStyle);
+        GUI.Label(new Rect(0, h - h / 12f, w - 10, h / 14f), "VERSION 6 | GPU: " + SystemInfo.graphicsDeviceName + " | API: " + SystemInfo.graphicsDeviceType + " | RP: " + (rp ? rp.name : "KEINE") + " | Qualitaet: " + QualitySettings.names[QualitySettings.GetQualityLevel()] + " | Kameras: " + cams.Length + (cams.Length > 0 ? " (enabled=" + cams[0].enabled + ", Objekte=" + FindObjectsByType<Renderer>(FindObjectsSortMode.None).Length + ")" : ""), diagStyle);
         if (state == State.Creator) { CreatorGUI(w, h); return; }
 
         // HUD
