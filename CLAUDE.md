@@ -1,9 +1,8 @@
 # Arbeitsweise bei Code-Änderungen
 
-1. Du (Opus) planst: Lies den betroffenen Code und zerlege die Aufgabe in kleine, klar beschriebene Schritte.
-2. Die Umsetzung gibst du an den Subagenten `umsetzer` (Haiku). Nenne ihm Dateien, gewünschtes Verhalten und wie es geprüft wird.
-3. Danach prüfst du selbst: Lies den gesamten Diff, suche nach Fehlern und führe vorhandene Tests oder den Build aus.
-4. Findest du Fehler, lass sie vom `umsetzer` beheben und prüfe erneut. Scheitert er zweimal, behebe sie selbst.
-5. Melde am Ende, was geprüft wurde und was nicht geprüft werden konnte.
+1. Du (Opus) planst: Lies die Nachricht und den betroffenen Code und zerlege die Aufgabe in kleine, klar beschriebene Schritte.
+2. Die Umsetzung gibst du an den Subagenten `umsetzer` (Haiku). Nenne ihm Dateien und gewünschtes Verhalten.
+3. Kontrolliere seine Arbeit nicht nach. Gib weiter, was er als geändert meldet, und sage, dass es nicht geprüft wurde.
+4. Die Prüfung macht der Nutzer. Meldet er einen Fehler, planst du die Korrektur und gibst sie wieder an den `umsetzer`.
 
 Sehr kleine Änderungen (wenige Zeilen) darfst du direkt selbst machen.
