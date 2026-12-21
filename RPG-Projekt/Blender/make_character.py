@@ -260,7 +260,7 @@ def build(name, spec):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     macro = TargetService.get_default_macro_info_dict()
     macro.update(dict(gender=spec["gender"], age=spec["age"], muscle=spec["muscle"], weight=spec["weight"], height=spec["height"]))
-    base = HumanService.create_human(mask_helpers=True, detailed_helpers=False, extra_vertex_groups=False, feet_on_ground=True, scale=0.1, macro_detail_dict=macro)
+    base = HumanService.create_human(mask_helpers=True, detailed_helpers=False, extra_vertex_groups=False, feet_on_ground=False, scale=0.1, macro_detail_dict=macro)
     base.name = name
     global BASE, SC
     BASE = base
@@ -280,6 +280,13 @@ def build(name, spec):
             for cname, col in spec.get("tint", {}).items():
                 if o.name.endswith(cname):
                     tint_material(o, col)
+    # Erst jetzt Figur samt Skelett und Zubehoer so anheben, dass die Fuesse auf z=0 stehen.
+    # (MPFBs feet_on_ground verschiebt nur das Netz, nicht das Skelett -> Gelenke sassen 0,8 m zu tief.)
+    bpy.context.view_layer.update()
+    me = base.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
+    lowest = min((base.matrix_world @ v.co).z for v in me.vertices)
+    rig.location.z -= lowest
+    bpy.context.view_layer.update()
     return base, rig
 
 def tint_material(obj, color):
