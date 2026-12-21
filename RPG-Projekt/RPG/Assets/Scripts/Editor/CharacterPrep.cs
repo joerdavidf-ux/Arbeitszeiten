@@ -88,6 +88,15 @@ public static class CharacterPrep
                 mat.SetTexture("_BaseMap", null);
                 if (!string.IsNullOrEmpty(e.texture))
                 {
+                    if (e.clip)
+                    {   // Transparente Straehnen (Fell, Haare, Fransen): Abdeckung in allen Mipmap-Stufen erhalten, sonst werden sie blockig
+                        var ti = AssetImporter.GetAtPath(Dir + "/Textures/" + e.texture) as TextureImporter;
+                        if (ti != null && (!ti.mipMapsPreserveCoverage || !ti.alphaIsTransparency))
+                        {
+                            ti.alphaIsTransparency = true; ti.mipMapsPreserveCoverage = true; ti.alphaTestReferenceValue = 0.4f;
+                            ti.SaveAndReimport();
+                        }
+                    }
                     var t = AssetDatabase.LoadAssetAtPath<Texture2D>(Dir + "/Textures/" + e.texture);
                     if (t != null) mat.SetTexture("_BaseMap", t); else Debug.LogWarning("Textur fehlt: " + e.texture);
                 }
@@ -102,7 +111,8 @@ public static class CharacterPrep
                 }
                 if (e.clip)
                 {
-                    mat.SetFloat("_AlphaClip", 1f); mat.SetFloat("_Cutoff", 0.5f);
+                    mat.SetFloat("_AlphaClip", 1f); mat.SetFloat("_Cutoff", 0.4f);
+                    mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.AlphaTest;
                     mat.EnableKeyword("_ALPHATEST_ON");
                     mat.SetFloat("_Cull", 0f);   // zweiseitig (Haare)
                 }

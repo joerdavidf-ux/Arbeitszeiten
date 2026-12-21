@@ -12,11 +12,12 @@ public class ShamanGame : MonoBehaviour
     static readonly int[] StageLevels = { 1, 7, 15, 25 };                     // ab diesem Level gilt die Lebensphase
     static readonly string[] StageSuffix = { "_kind", "_heranwachsend", "_teen", "" };
     // Koerpergroesse je Stufe relativ zum Erwachsenen (Kind, Heranwachsender, Teenager, Erwachsener)
-    static readonly float[] StageHeight = { 0.25f, 0.5f, 0.75f, 1.0f };
+    static readonly float[] StageHeight = { 0.55f, 0.74f, 0.88f, 1.0f };   // Kleinkind ~1 m, Heranwachsender ~1,35 m, Teenager ~1,6 m
     const float AdultHeadHeight = 1.686f;   // Kopf-Knochen des Erwachsenen (m)
-    static readonly string[] StageNames = { "Kind", "Heranwachsender", "Teenager", "Erwachsener" };
+    static readonly string[] StageNames = { "Kleinkind", "Heranwachsender", "Teenager", "Erwachsener" };
     const float ModelYaw = 0f;           // falls das Modell falsch herum steht
-    const float CampRadius = 18f;
+    const float CampRadius = 100f;   // so weit darf man laufen (Lager + Wald + See)
+    static readonly Vector3 LakePos = new Vector3(-52f, 0, -14f); const float LakeRadius = 11f;
     const int XpPerLevel = 40;
 
     State state = State.Creator;
@@ -82,23 +83,35 @@ public class ShamanGame : MonoBehaviour
     {
         var g = new GameObject("Kegel");
         g.transform.SetParent(parent, false); g.transform.localPosition = pos;
-        var v = new Vector3[seg * 2]; var tri = new List<int>();
-        for (int i = 0; i < seg; i++)
+        var v = new Vector3[(seg + 1) * 2]; var uv = new Vector2[(seg + 1) * 2]; var tri = new List<int>();
+        float uMax = Mathf.Max(1f, Mathf.Round(rBottom * Mathf.PI / 2f));
+        float slant = Mathf.Sqrt(height * height + (rBottom - rTop) * (rBottom - rTop));
+        for (int i = 0; i <= seg; i++)
         {
             float a = i / (float)seg * Mathf.PI * 2f;
             v[i] = new Vector3(Mathf.Cos(a) * rBottom, 0, Mathf.Sin(a) * rBottom);
-            v[seg + i] = new Vector3(Mathf.Cos(a) * rTop, height, Mathf.Sin(a) * rTop);
+            v[seg + 1 + i] = new Vector3(Mathf.Cos(a) * rTop, height, Mathf.Sin(a) * rTop);
+            uv[i] = new Vector2(i / (float)seg * uMax, 0);
+            uv[seg + 1 + i] = new Vector2(i / (float)seg * uMax, slant / 2f);
         }
         for (int i = 0; i < seg; i++)
         {
-            int n = (i + 1) % seg;
-            tri.AddRange(new[] { i, seg + i, n, n, seg + i, seg + n });
+            int n = i + 1;
+            tri.AddRange(new[] { i, seg + 1 + i, n, n, seg + 1 + i, seg + 1 + n });
         }
-        var m = new Mesh { vertices = v, triangles = tri.ToArray() };
-        m.RecalculateNormals(); m.RecalculateBounds();
+        var m = new Mesh { vertices = v, uv = uv, triangles = tri.ToArray() };
+        m.RecalculateNormals(); m.RecalculateTangents(); m.RecalculateBounds();
         g.AddComponent<MeshFilter>().sharedMesh = m;
         var r = g.AddComponent<MeshRenderer>();
         var mt = Mat(mat); if (mt) r.sharedMaterial = mt;
+        return g;
+    }
+
+    // Stab/Stange zwischen zwei Punkten (lokal)
+    static GameObject Pole(Transform parent, Vector3 a, Vector3 b, float radius, string mat)
+    {
+        var g = P(PrimitiveType.Cylinder, parent, (a + b) / 2f, new Vector3(radius * 2f, (b - a).magnitude / 2f, radius * 2f), mat);
+        g.transform.localRotation = Quaternion.FromToRotation(Vector3.up, (b - a).normalized);
         return g;
     }
 
@@ -314,8 +327,13 @@ public class ShamanGame : MonoBehaviour
         if (creatorRoot) creatorRoot.SetActive(false);
         if (campRoot == null) BuildCamp(); else campRoot.SetActive(true);
         state = State.Camp;
-        RenderSettings.fog = true; RenderSettings.fogColor = new Color(0.62f, 0.72f, 0.7f); RenderSettings.fogDensity = 0.012f;
-        Camera.main.backgroundColor = new Color(0.62f, 0.75f, 0.85f);
+        RenderSettings.fog = true; RenderSettings.fogMode = FogMode.ExponentialSquared;
+        RenderSettings.fogColor = new Color(0.66f, 0.74f, 0.78f); RenderSettings.fogDensity = 0.0085f;
+        RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+        RenderSettings.ambientSkyColor = new Color(0.58f, 0.66f, 0.75f); RenderSettings.ambientEquatorColor = new Color(0.46f, 0.48f, 0.42f); RenderSettings.ambientGroundColor = new Color(0.24f, 0.21f, 0.17f);
+        Camera.main.backgroundColor = new Color(0.66f, 0.74f, 0.78f);
+        Camera.main.farClipPlane = 600f;
+        QualitySettings.shadowDistance = 60f;
         SpawnFigure(campRoot.transform, new Vector3(0, 0, -6), StageFor(level), true);
         Say("Willkommen im Schamanenlager, " + playerName + "!", 4f);
     }
@@ -349,7 +367,18 @@ public class ShamanGame : MonoBehaviour
         if (treeNames.Length > 0)
         {
             int k = Mathf.Abs((int)(pos.x * 13.1f + pos.z * 7.7f)) % treeNames.Length;
-            if (NatFit(treeNames[k], parent, pos, (pos.x * 37f + pos.z * 11f) % 360f, 7.5f * s) != null) return;
+            var go = NatFit(treeNames[k], parent, pos, (pos.x * 37f + pos.z * 11f) % 360f, 7.5f * s);
+            if (go != null)
+            {   // Detailstufen: nah = echtes Modell, fern = einfacher Kegelbaum
+                var far = new GameObject("BaumFern").transform; far.SetParent(go.transform.parent, false); far.position = go.transform.position;
+                var c1 = Cone(far, new Vector3(0, 1.2f * s, 0), 1.9f * s, 0.05f, 6.3f * s, "Leaf", 8); var c2 = Cone(far, new Vector3(0, 0, 0), 0.18f * s, 0.12f * s, 1.3f * s, "Wood", 6);
+                var root = new GameObject("Baum").transform; root.SetParent(go.transform.parent, false); root.position = go.transform.position;
+                go.transform.SetParent(root, true); far.SetParent(root, true);
+                var lod = root.gameObject.AddComponent<LODGroup>();
+                lod.SetLODs(new[] { new LOD(0.14f, go.GetComponentsInChildren<Renderer>()), new LOD(0.004f, new Renderer[] { c1.GetComponent<Renderer>(), c2.GetComponent<Renderer>() }) });
+                lod.RecalculateBounds();
+                return;
+            }
         }
         var t = new GameObject("Baum").transform; t.SetParent(parent, false); t.localPosition = pos;
         P(PrimitiveType.Cylinder, t, new Vector3(0, 1.3f * s, 0), new Vector3(0.45f * s, 1.3f * s, 0.45f * s), "Wood");
@@ -360,12 +389,40 @@ public class ShamanGame : MonoBehaviour
     void Tipi(Transform parent, Vector3 pos, float yaw, float s, string cloth)
     {
         var t = new GameObject("Zelt").transform; t.SetParent(parent, false); t.localPosition = pos; t.localRotation = Quaternion.Euler(0, yaw, 0);
-        Cone(t, Vector3.zero, 3.0f * s, 0.18f * s, 4.6f * s, cloth, 28);
-        Cone(t, new Vector3(0, 0.0f, 0), 3.04f * s, 2.82f * s, 0.55f * s, "TipiBand", 28);       // dunkler Saum
-        Cone(t, new Vector3(0, 2.2f * s, 0), 1.45f * s, 1.3f * s, 0.3f * s, "TipiBand", 28);     // Zierband
-        for (int i = 0; i < 7; i++)   // ueberstehende Stangen
-            P(PrimitiveType.Cylinder, t, new Vector3(Mathf.Cos(i * 0.9f) * 0.1f * s, 4.9f * s, Mathf.Sin(i * 0.9f) * 0.1f * s), new Vector3(0.07f * s, 0.95f * s, 0.07f * s), "Wood", new Vector3(Mathf.Sin(i * 0.9f) * 11, 0, Mathf.Cos(i * 0.9f) * 11));
-        P(PrimitiveType.Cube, t, new Vector3(0, 0.85f * s, -2.0f * s), new Vector3(1.0f * s, 1.7f * s, 0.1f * s), "Dark", new Vector3(-12, 0, 0));   // Eingang
+        float R = 3.0f * s, H = 4.8f * s;
+        var apex = new Vector3(0, H, 0);
+        // Fellhaut leicht eingesunken zwischen den Stangen: zwei Kegelstuecke
+        Cone(t, Vector3.zero, R, R * 0.55f, H * 0.42f, cloth, 36);
+        Cone(t, new Vector3(0, H * 0.42f, 0), R * 0.55f, 0.16f * s, H * 0.55f, cloth, 36);
+        Cone(t, new Vector3(0, 0.02f, 0), R * 1.012f, R * 0.95f, 0.35f * s, "TipiBand", 36);          // Saum
+        Cone(t, new Vector3(0, H * 0.55f, 0), R * 0.46f, R * 0.42f, 0.18f * s, "TipiBand", 36);       // Zierband
+        // Stangen: vom Boden ausserhalb der Haut durch die Spitze und darueber hinaus (gekreuzt)
+        for (int i = 0; i < 12; i++)
+        {
+            float a = i / 12f * Mathf.PI * 2f + 0.13f;
+            var foot = new Vector3(Mathf.Cos(a) * R * 1.02f, 0, Mathf.Sin(a) * R * 1.02f);
+            var dir = (apex - foot).normalized;
+            Pole(t, foot, apex + dir * (0.9f + (i % 3) * 0.25f) * s, 0.045f * s, "Wood");
+        }
+        // Rauchklappen oben
+        for (int k = -1; k <= 1; k += 2)
+        {
+            var f = P(PrimitiveType.Cube, t, new Vector3(k * 0.32f * s, H * 0.86f, -0.32f * s), new Vector3(0.55f * s, 0.9f * s, 0.03f), cloth, new Vector3(-20, k * 35, k * 8));
+        }
+        // Eingang: offene Klappe
+        P(PrimitiveType.Cube, t, new Vector3(0, 0.75f * s, -R * 0.83f), new Vector3(0.9f * s, 1.5f * s, 0.05f), "Dark", new Vector3(-30, 0, 0));
+        P(PrimitiveType.Cube, t, new Vector3(0.55f * s, 0.8f * s, -R * 0.8f), new Vector3(0.6f * s, 1.5f * s, 0.04f), cloth, new Vector3(-30, -35, 0));
+        // Heringe und Steine am Rand
+        for (int i = 0; i < 14; i++)
+        {
+            float a = i / 14f * Mathf.PI * 2f;
+            var q = new Vector3(Mathf.Cos(a) * R * 1.03f, 0.08f, Mathf.Sin(a) * R * 1.03f);
+            if (i % 2 == 0) P(PrimitiveType.Cylinder, t, q, new Vector3(0.05f, 0.12f, 0.05f), "Wood", new Vector3(Mathf.Sin(a) * 25, 0, -Mathf.Cos(a) * 25));
+            else P(PrimitiveType.Sphere, t, q, new Vector3(0.28f, 0.16f, 0.24f) * s, "Stone");
+        }
+        // Brennholz-Stapel neben dem Zelt
+        for (int i = 0; i < 6; i++)
+            P(PrimitiveType.Cylinder, t, new Vector3(R * 0.75f + (i % 3) * 0.17f, 0.09f + (i / 3) * 0.15f, -R * 0.8f), new Vector3(0.14f, 0.5f, 0.14f), "Wood", new Vector3(0, 0, 90));
     }
 
     void Totem(Transform parent, Vector3 pos, float yaw)
@@ -395,25 +452,143 @@ public class ShamanGame : MonoBehaviour
             P(PrimitiveType.Cube, t, new Vector3(-1.0f + i * 0.5f, 1.2f, 0), new Vector3(0.38f, 0.9f, 0.03f), i % 2 == 0 ? "Fur" : "Straw");
     }
 
+    // Echtes Feuer: Steinkreis, verkohlte Scheite, Glut und Partikel (Flammen, Funken, Rauch)
+    void BuildFire(Transform fire)
+    {
+        var rs = new System.Random(3);
+        for (int i = 0; i < 14; i++)
+        {
+            float a = i / 14f * Mathf.PI * 2f;
+            var q = new Vector3(Mathf.Cos(a) * 1.25f, 0, Mathf.Sin(a) * 1.25f);
+            if (NatFit(i % 2 == 0 ? "rock_moss_set_01" : "rock_moss_set_02", fire, q, (float)rs.NextDouble() * 360f, 0.6f + (float)rs.NextDouble() * 0.2f, true) == null)
+                P(PrimitiveType.Sphere, fire, q + Vector3.up * 0.15f, new Vector3(0.45f, 0.3f, 0.4f), "Stone");
+        }
+        P(PrimitiveType.Cylinder, fire, new Vector3(0, 0.01f, 0), new Vector3(2.2f, 0.01f, 2.2f), "Dark");      // Asche
+        P(PrimitiveType.Sphere, fire, new Vector3(0, 0.04f, 0), new Vector3(1.0f, 0.12f, 1.0f), "Embers");        // Glut
+        for (int i = 0; i < 6; i++)   // Scheite, schraeg gegeneinander gelehnt
+            P(PrimitiveType.Cylinder, fire, new Vector3(Mathf.Cos(i * 1.047f) * 0.28f, 0.28f, Mathf.Sin(i * 1.047f) * 0.28f), new Vector3(0.13f, 0.45f, 0.13f), "Wood", new Vector3(0, -i * 60f, 0) + new Vector3(0, 0, 0)).transform.localRotation = Quaternion.LookRotation(new Vector3(-Mathf.Cos(i * 1.047f), 1.3f, -Mathf.Sin(i * 1.047f))) * Quaternion.Euler(90, 0, 0);
+        // Flammen
+        var flame = MakeFx(fire, "Flammen", "FxFlame", new Vector3(0, 0.15f, 0));
+        { var m = flame.main; m.startLifetime = new ParticleSystem.MinMaxCurve(0.45f, 0.85f); m.startSpeed = new ParticleSystem.MinMaxCurve(0.6f, 1.3f); m.startSize = new ParticleSystem.MinMaxCurve(0.6f, 1.1f); m.maxParticles = 250; m.startRotation = new ParticleSystem.MinMaxCurve(-0.3f, 0.3f); }
+        { var e = flame.emission; e.rateOverTime = 70; }
+        { var sh = flame.shape; sh.shapeType = ParticleSystemShapeType.Cone; sh.angle = 6; sh.radius = 0.32f; sh.rotation = new Vector3(-90, 0, 0); }
+        { var c = flame.colorOverLifetime; c.enabled = true; var g = new Gradient();
+          g.SetKeys(new[] { new GradientColorKey(new Color(1f, 0.95f, 0.7f), 0f), new GradientColorKey(new Color(1f, 0.6f, 0.15f), 0.35f), new GradientColorKey(new Color(0.9f, 0.25f, 0.05f), 0.75f), new GradientColorKey(new Color(0.3f, 0.05f, 0.02f), 1f) },
+                    new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.9f, 0.12f), new GradientAlphaKey(0.6f, 0.6f), new GradientAlphaKey(0f, 1f) });
+          c.color = g; }
+        { var z = flame.sizeOverLifetime; z.enabled = true; z.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0, 0.7f), new Keyframe(0.3f, 1f), new Keyframe(1, 0.25f))); }
+        { var n = flame.noise; n.enabled = true; n.strength = 0.35f; n.frequency = 1.2f; n.scrollSpeed = 1.5f; }
+        // Funken
+        var spark = MakeFx(fire, "Funken", "FxSpark", new Vector3(0, 0.4f, 0));
+        { var m = spark.main; m.startLifetime = new ParticleSystem.MinMaxCurve(1.2f, 2.4f); m.startSpeed = new ParticleSystem.MinMaxCurve(1.0f, 2.2f); m.startSize = new ParticleSystem.MinMaxCurve(0.03f, 0.07f); m.startColor = new Color(1f, 0.6f, 0.2f); m.maxParticles = 80; }
+        { var e = spark.emission; e.rateOverTime = 9; }
+        { var sh = spark.shape; sh.shapeType = ParticleSystemShapeType.Cone; sh.angle = 18; sh.radius = 0.25f; sh.rotation = new Vector3(-90, 0, 0); }
+        { var n = spark.noise; n.enabled = true; n.strength = 0.8f; n.frequency = 0.8f; }
+        { var c = spark.colorOverLifetime; c.enabled = true; var g = new Gradient(); g.SetKeys(new[] { new GradientColorKey(Color.white, 0), new GradientColorKey(Color.white, 1) }, new[] { new GradientAlphaKey(1, 0), new GradientAlphaKey(1, 0.6f), new GradientAlphaKey(0, 1) }); c.color = g; }
+        // Rauch
+        var smoke = MakeFx(fire, "Rauch", "FxSmoke", new Vector3(0, 1.0f, 0));
+        { var m = smoke.main; m.startLifetime = new ParticleSystem.MinMaxCurve(3.5f, 5.5f); m.startSpeed = new ParticleSystem.MinMaxCurve(0.5f, 0.9f); m.startSize = new ParticleSystem.MinMaxCurve(0.6f, 1.0f); m.startColor = new Color(0.35f, 0.34f, 0.33f, 1f); m.maxParticles = 60; m.startRotation = new ParticleSystem.MinMaxCurve(0, 6.28f); }
+        { var e = smoke.emission; e.rateOverTime = 5; }
+        { var sh = smoke.shape; sh.shapeType = ParticleSystemShapeType.Cone; sh.angle = 10; sh.radius = 0.2f; sh.rotation = new Vector3(-90, 0, 0); }
+        { var z = smoke.sizeOverLifetime; z.enabled = true; z.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0, 0.6f), new Keyframe(1, 3.2f))); }
+        { var c = smoke.colorOverLifetime; c.enabled = true; var g = new Gradient(); g.SetKeys(new[] { new GradientColorKey(Color.white, 0), new GradientColorKey(Color.white, 1) }, new[] { new GradientAlphaKey(0, 0), new GradientAlphaKey(0.32f, 0.2f), new GradientAlphaKey(0, 1) }); c.color = g; }
+        { var v = smoke.velocityOverLifetime; v.enabled = true; v.space = ParticleSystemSimulationSpace.World; v.x = new ParticleSystem.MinMaxCurve(0.25f, 0.45f); v.y = new ParticleSystem.MinMaxCurve(0f, 0f); v.z = new ParticleSystem.MinMaxCurve(0.05f, 0.15f); }
+        var fl = new GameObject("Feuerlicht").AddComponent<Light>(); fl.type = LightType.Point; fl.color = new Color(1f, 0.55f, 0.22f); fl.range = 14; fl.intensity = 3f; fl.shadows = LightShadows.None;
+        fl.transform.SetParent(fire, false); fl.transform.localPosition = new Vector3(0, 1.1f, 0); fireLight = fl.transform;
+    }
+
+    static ParticleSystem MakeFx(Transform parent, string name, string mat, Vector3 pos)
+    {
+        var go = new GameObject(name); go.transform.SetParent(parent, false); go.transform.localPosition = pos;
+        var ps = go.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        var m = ps.main; m.simulationSpace = ParticleSystemSimulationSpace.World; m.loop = true; m.playOnAwake = true; m.duration = 5f;
+        var r = go.GetComponent<ParticleSystemRenderer>(); r.sharedMaterial = Mat(mat); r.renderMode = ParticleSystemRenderMode.Billboard;
+        r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false;
+        ps.Play();
+        return ps;
+    }
+
+    // Grosse Welt: Wald mit Detailstufen, See, Weg, Berge am Horizont
+    void BuildWorld(Transform r)
+    {
+        var groundMat = new Material(Mat("Grass")); groundMat.SetTextureScale("_BaseMap", new Vector2(110, 110)); groundMat.SetTextureScale("_BumpMap", new Vector2(110, 110));
+        var gnd = P(PrimitiveType.Cylinder, r, new Vector3(0, -0.16f, 0), new Vector3(300, 0.15f, 300), "Grass"); gnd.GetComponent<Renderer>().sharedMaterial = groundMat;
+        // See
+        var lake = P(PrimitiveType.Cylinder, r, LakePos + new Vector3(0, -0.02f, 0), new Vector3(LakeRadius * 2f, 0.02f, LakeRadius * 1.7f * 1.2f), "Water");
+        P(PrimitiveType.Cylinder, r, LakePos + new Vector3(0, -0.04f, 0), new Vector3(LakeRadius * 2.25f, 0.02f, LakeRadius * 2.25f * 1.02f), "Dirt");
+        var rl = new System.Random(8);
+        for (int i = 0; i < 26; i++)
+        {
+            float a = i / 26f * Mathf.PI * 2f;
+            var q = LakePos + new Vector3(Mathf.Cos(a) * LakeRadius * 1.05f, 0, Mathf.Sin(a) * LakeRadius * 1.02f);
+            if (i % 3 == 0) NatFit(rl.Next(2) == 0 ? "rock_moss_set_01" : "rock_moss_set_02", r, q, (float)rl.NextDouble() * 360f, 0.8f + (float)rl.NextDouble(), true);
+            else NatFit("fern_02", r, q, (float)rl.NextDouble() * 360f, 0.8f + (float)rl.NextDouble() * 0.4f);
+        }
+        // Trampelpfad vom Lagerausgang zum See
+        var dir = new Vector3(LakePos.x, 0, LakePos.z).normalized;
+        for (float d = 14f; d < LakePos.magnitude - LakeRadius + 1f; d += 2.2f)
+        {
+            var q = dir * d + Vector3.Cross(dir, Vector3.up) * Mathf.Sin(d * 0.15f) * 1.6f;
+            P(PrimitiveType.Cylinder, r, q + new Vector3(0, -0.07f, 0), new Vector3(2.6f, 0.05f, 2.6f), "Dirt");
+        }
+        // Wald: viele Baeume, ferne Baeume werden zu einfachen Kegeln (Detailstufen) -> laeuft fluessig
+        var rng = new System.Random(5);
+        int placed = 0;
+        for (int i = 0; i < 1200 && placed < 380; i++)
+        {
+            float a = (float)(rng.NextDouble() * Mathf.PI * 2f);
+            float d = 19f + (float)rng.NextDouble() * 95f;
+            var pp = new Vector3(Mathf.Cos(a) * d, 0, Mathf.Sin(a) * d);
+            var flat = new Vector2(pp.x - LakePos.x, pp.z - LakePos.z);
+            if (flat.magnitude < LakeRadius + 3f) continue;
+            var along = Vector3.Dot(pp, dir); var off = (pp - dir * along).magnitude;
+            if (along > 10f && along < LakePos.magnitude && off < 4f) continue;   // Weg frei lassen
+            if (d < 30f && rng.NextDouble() < 0.4) continue;
+            Tree(r, pp, 0.9f + (float)rng.NextDouble() * 0.8f);
+            placed++;
+        }
+        // Unterholz
+        for (int i = 0; i < 160; i++)
+        {
+            float a = (float)(rng.NextDouble() * Mathf.PI * 2f), d = 20f + (float)rng.NextDouble() * 80f;
+            var pp = new Vector3(Mathf.Cos(a) * d, 0, Mathf.Sin(a) * d);
+            if (new Vector2(pp.x - LakePos.x, pp.z - LakePos.z).magnitude < LakeRadius + 1f) continue;
+            int kind = rng.Next(4);
+            GameObject go = kind <= 1 ? NatFit("fern_02", r, pp, (float)rng.NextDouble() * 360f, 0.8f + (float)rng.NextDouble() * 0.6f)
+                     : kind == 2 ? NatFit(rng.Next(2) == 0 ? "rock_moss_set_01" : "rock_moss_set_02", r, pp, (float)rng.NextDouble() * 360f, 1f + (float)rng.NextDouble() * 2.5f, true)
+                     : NatFit("wild_rooibos_bush", r, pp, (float)rng.NextDouble() * 360f, 0.9f);
+            if (go) AddCull(go, 0.012f);
+        }
+        // Berge am Horizont (verschwimmen im Dunst)
+        var rm = new System.Random(21);
+        for (int i = 0; i < 30; i++)
+        {
+            float a = i / 30f * Mathf.PI * 2f + (float)rm.NextDouble() * 0.15f;
+            float d = 175f + (float)rm.NextDouble() * 70f, hgt = 40f + (float)rm.NextDouble() * 55f, rad = 45f + (float)rm.NextDouble() * 35f;
+            var mpos = new Vector3(Mathf.Cos(a) * d, -2f, Mathf.Sin(a) * d);
+            var mt = new GameObject("Berg").transform; mt.SetParent(r, false); mt.localPosition = mpos;
+            Cone(mt, Vector3.zero, rad, rad * 0.08f, hgt, "Mountain", 9).transform.localRotation = Quaternion.Euler(0, (float)rm.NextDouble() * 360f, 0);
+            Cone(mt, new Vector3(0, hgt * 0.72f, 0), rad * 0.08f + rad * 0.92f * 0.28f + 0.3f, rad * 0.08f, hgt * 0.28f + 0.2f, "Snow", 9).transform.localRotation = Quaternion.Euler(0, (float)rm.NextDouble() * 360f, 0);
+        }
+    }
+
+    // Kleine Objekte in grosser Entfernung nicht mehr zeichnen
+    static void AddCull(GameObject go, float screenSize)
+    {
+        var lod = go.AddComponent<LODGroup>();
+        lod.SetLODs(new[] { new LOD(screenSize, go.GetComponentsInChildren<Renderer>()) });
+        lod.RecalculateBounds();
+    }
+
     void BuildCamp()
     {
         campRoot = new GameObject("Lager");
         var r = campRoot.transform;
-        P(PrimitiveType.Cylinder, r, new Vector3(0, -0.15f, 0), new Vector3(70, 0.15f, 70), "Grass");
         P(PrimitiveType.Cylinder, r, new Vector3(0, -0.06f, 0), new Vector3(34, 0.1f, 34), "Dirt");
         // Feuerstelle
         var fire = new GameObject("Feuer").transform; fire.SetParent(r, false); fire.localPosition = Vector3.zero;
-        for (int i = 0; i < 12; i++)
-        {
-            float a = i / 12f * Mathf.PI * 2f;
-            P(PrimitiveType.Sphere, fire, new Vector3(Mathf.Cos(a) * 1.3f, 0.2f, Mathf.Sin(a) * 1.3f), new Vector3(0.55f, 0.4f, 0.55f), "Stone");
-        }
-        for (int i = 0; i < 5; i++)
-            P(PrimitiveType.Cylinder, fire, new Vector3(0, 0.25f, 0), new Vector3(0.14f, 0.6f, 0.14f), "Wood", new Vector3(75, i * 72, 0));
-        for (int i = 0; i < 4; i++)
-            flames.Add(P(PrimitiveType.Sphere, fire, new Vector3(Mathf.Cos(i * 1.6f) * 0.2f, 0.7f, Mathf.Sin(i * 1.6f) * 0.2f), new Vector3(0.5f, 0.9f, 0.5f), i % 2 == 0 ? "FlameOrange" : "FlameYellow").transform);
-        var fl = new GameObject("Feuerlicht").AddComponent<Light>(); fl.type = LightType.Point; fl.color = new Color(1f, 0.6f, 0.25f); fl.range = 14; fl.intensity = 3f;
-        fl.transform.SetParent(fire, false); fl.transform.localPosition = new Vector3(0, 1.4f, 0); fireLight = fl.transform;
+        BuildFire(fire);
         // Sitzbaumstaemme
         for (int i = 0; i < 5; i++)
         {
@@ -455,14 +630,7 @@ public class ShamanGame : MonoBehaviour
             else NatFit("wild_rooibos_bush", r, pp, (float)rr.NextDouble() * 360f, 0.8f);
         }
         NatFit("wooden_barrels_01", r, new Vector3(10.5f, 0, 6.5f), 30f, 1.2f);
-        // Wald rundherum
-        var rng = new System.Random(5);
-        for (int i = 0; i < 90; i++)
-        {
-            float a = (float)(rng.NextDouble() * Mathf.PI * 2f);
-            float d = 19f + (float)rng.NextDouble() * 22f;
-            Tree(r, new Vector3(Mathf.Cos(a) * d, 0, Mathf.Sin(a) * d), 0.9f + (float)rng.NextDouble() * 0.8f);
-        }
+        BuildWorld(r);
         // Trainingspuppe
         var dm = new GameObject("Puppe").transform; dm.SetParent(r, false); dm.localPosition = new Vector3(8f, 0, 4.5f); dummy = dm;
         P(PrimitiveType.Cylinder, dm, new Vector3(0, 0.9f, 0), new Vector3(0.12f, 0.9f, 0.12f), "Wood");
@@ -564,6 +732,9 @@ public class ShamanGame : MonoBehaviour
         var p = figure.transform.position + velocity * Time.deltaTime;
         var flat = new Vector2(p.x, p.z);
         if (flat.magnitude > CampRadius) { flat = flat.normalized * CampRadius; p.x = flat.x; p.z = flat.y; }
+        // nicht in den See laufen
+        var fromLake = new Vector2(p.x - LakePos.x, p.z - LakePos.z);
+        if (fromLake.magnitude < LakeRadius - 0.6f) { fromLake = fromLake.normalized * (LakeRadius - 0.6f); p.x = LakePos.x + fromLake.x; p.z = LakePos.z + fromLake.y; }
         // nicht durch das Feuer laufen
         var fromFire = new Vector2(p.x, p.z);
         if (fromFire.magnitude < 1.8f) { fromFire = fromFire.normalized * 1.8f; p.x = fromFire.x; p.z = fromFire.y; }
@@ -591,9 +762,10 @@ public class ShamanGame : MonoBehaviour
             if (kb.equalsKey.isPressed || kb.numpadPlusKey.isPressed) camZoom = Mathf.Max(0.25f, camZoom - Time.deltaTime);
             if (kb.minusKey.isPressed || kb.numpadMinusKey.isPressed) camZoom = Mathf.Min(2.2f, camZoom + Time.deltaTime);
         }
-        var want = figure.transform.position + Quaternion.Euler(0, camYaw, 0) * (new Vector3(0, 4.3f, -5.4f) * camZoom);
+        float hs = StageHeight[figureStage];
+        var want = figure.transform.position + Quaternion.Euler(0, camYaw, 0) * (new Vector3(0, 4.3f, -5.4f) * camZoom * (0.45f + 0.55f * hs));
         cam.transform.position = Vector3.Lerp(cam.transform.position, want, 8f * Time.deltaTime);
-        cam.transform.LookAt(figure.transform.position + Vector3.up * 1.2f);
+        cam.transform.LookAt(figure.transform.position + Vector3.up * 1.2f * hs);
     }
 
     // ---------- Interaktionen ----------
@@ -738,7 +910,7 @@ public class ShamanGame : MonoBehaviour
         var diagStyle = new GUIStyle(small) { alignment = TextAnchor.LowerRight, fontSize = Mathf.Max(11, h / 70) };
         var rp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline;
         var cams = FindObjectsByType<Camera>(FindObjectsSortMode.None);
-        GUI.Label(new Rect(0, h - h / 12f, w - 10, h / 14f), "VERSION 9 | GPU: " + SystemInfo.graphicsDeviceName + " | API: " + SystemInfo.graphicsDeviceType + " | RP: " + (rp ? rp.name : "KEINE") + " | Qualitaet: " + QualitySettings.names[QualitySettings.GetQualityLevel()] + " | Kameras: " + cams.Length + (cams.Length > 0 ? " (enabled=" + cams[0].enabled + ", Objekte=" + FindObjectsByType<Renderer>(FindObjectsSortMode.None).Length + ")" : ""), diagStyle);
+        GUI.Label(new Rect(0, h - h / 12f, w - 10, h / 14f), "VERSION 10 | GPU: " + SystemInfo.graphicsDeviceName + " | API: " + SystemInfo.graphicsDeviceType + " | RP: " + (rp ? rp.name : "KEINE") + " | Qualitaet: " + QualitySettings.names[QualitySettings.GetQualityLevel()] + " | Kameras: " + cams.Length + (cams.Length > 0 ? " (enabled=" + cams[0].enabled + ", Objekte=" + FindObjectsByType<Renderer>(FindObjectsSortMode.None).Length + ")" : ""), diagStyle);
         if (menuOpen)
         {
             GUI.Box(new Rect(w * 0.35f, h * 0.25f, w * 0.3f, h * 0.5f), "");

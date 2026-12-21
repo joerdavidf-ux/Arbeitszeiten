@@ -51,6 +51,9 @@ public static class PrototypeBuilder
         Make("TipiBand", new Color(0.35f, 0.22f, 0.14f));
         Make("Straw", new Color(0.82f, 0.7f, 0.35f));
         Make("Fur", new Color(0.5f, 0.32f, 0.18f));
+        Make("Water", new Color(0.1f, 0.17f, 0.18f));
+        Make("Mountain", new Color(0.42f, 0.44f, 0.46f));
+        Make("Snow", new Color(0.92f, 0.94f, 0.97f));
         MakeEmissive("FlameOrange", new Color(1f, 0.45f, 0.1f));
         MakeEmissive("FlameYellow", new Color(1f, 0.85f, 0.25f));
         // Realistische PBR-Texturen (Poly Haven, CC0)
@@ -63,6 +66,13 @@ public static class PrototypeBuilder
         Tex("Stone", "rock", 2f, Color.white);
         Tex("Straw", "thatch", 2f, Color.white);
         Tex("Counter", "planks", 2f, Color.white);
+        // Partikel fuer Feuer, Funken und Rauch (eigene Texturen aus Blender/make_textures.py)
+        Particle("FxFlame", "fx_flame", true);
+        Particle("FxSpark", "fx_spark", true);
+        Particle("FxSmoke", "fx_smoke", false);
+        MakeEmissive("Embers", new Color(1f, 0.32f, 0.06f));
+        Tex("Mountain", "rock", 6f, new Color(0.62f, 0.64f, 0.68f));
+        { var w = AssetDatabase.LoadAssetAtPath<Material>("Assets/Resources/Mats/Water.mat"); w.SetFloat("_Smoothness", 0.93f); w.SetFloat("_Metallic", 0.1f); EditorUtility.SetDirty(w); }
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
     }
@@ -87,6 +97,29 @@ public static class PrototypeBuilder
         m.SetColor("_BaseColor", tint); m.color = tint;
         if (n) { m.SetTexture("_BumpMap", n); m.SetTextureScale("_BumpMap", new Vector2(tiling, tiling)); m.EnableKeyword("_NORMALMAP"); m.SetFloat("_BumpScale", 1f); }
         m.SetFloat("_Smoothness", 0.15f);
+        EditorUtility.SetDirty(m);
+    }
+
+    static void Particle(string name, string tex, bool additive)
+    {
+        string path = "Assets/Resources/Mats/" + name + ".mat";
+        var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+        var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (m == null) { m = new Material(sh); AssetDatabase.CreateAsset(m, path); }
+        m.shader = sh;
+        string tp = "Assets/Resources/Tex/" + tex + ".png";
+        AssetDatabase.ImportAsset(tp);
+        var imp = AssetImporter.GetAtPath(tp) as TextureImporter;
+        if (imp != null) { imp.alphaIsTransparency = true; imp.wrapMode = TextureWrapMode.Clamp; imp.SaveAndReimport(); }
+        m.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(tp));
+        m.SetColor("_BaseColor", Color.white);
+        m.SetFloat("_Surface", 1f);
+        m.SetFloat("_Blend", additive ? 2f : 0f);
+        m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+        m.SetFloat("_DstBlend", additive ? (float)UnityEngine.Rendering.BlendMode.One : (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+        m.SetFloat("_ZWrite", 0f);
+        m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
         EditorUtility.SetDirty(m);
     }
 

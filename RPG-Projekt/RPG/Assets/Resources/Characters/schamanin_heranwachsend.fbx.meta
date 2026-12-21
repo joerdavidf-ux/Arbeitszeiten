@@ -62,6 +62,11 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: schamanin_heranwachsend.long01
+    second: {fileID: 2100000, guid: e1bfed02dbd4a007b87aac4b6e1f0ba1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: schamanin_heranwachsend.low-poly
     second: {fileID: 2100000, guid: 8a56308a7578475a0893ca0c605cccf7, type: 2}
   - first:
@@ -84,6 +89,106 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: skirt_leather
     second: {fileID: 2100000, guid: fc1f5f5fa4bc753cf87c2c371021b1e7, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: sp_bark
+    second: {fileID: 2100000, guid: 7facfa6f8b9d2852db636b8272de3569, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: sp_bead_amber
+    second: {fileID: 2100000, guid: 74f1cbab9b3ba8f4a95395e04e412f86, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: sp_bead_bone
+    second: {fileID: 2100000, guid: d4dbe143aa635f735b5d77e4a11e53f8, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: sp_bead_dark
+    second: {fileID: 2100000, guid: b3cf2cb67b5d9e697a45ddd7fbdbb871, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: sp_bead_red
+    second: {fileID: 2100000, guid: 16ea01371fec5a71983cf0ccfb179103, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: sp_braid
+    second: {fileID: 2100000, guid: 1da9617ea0652016ba54cb869655ffb6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: sp_feather
+    second: {fileID: 2100000, guid: 6e16772e28171622eb26a81688667fe5, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: sp_fringe
+    second: {fileID: 2100000, guid: 52fdb936a87e37c109b874296254186e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: sp_fur_base
+    second: {fileID: 2100000, guid: 59ef9fd89237c4ea8b585d1bdc388638, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: sp_fur_dark
+    second: {fileID: 2100000, guid: 799d570935befbfe2a1228bfcff2501b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: sp_fur_white
+    second: {fileID: 2100000, guid: ea5e5e838cf59e4c1865feded7750a35, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: sp_fur_wolf
+    second: {fileID: 2100000, guid: 6219baf6fbc5c5df5923cb928e421529, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: sp_hair
+    second: {fileID: 2100000, guid: 1536c8c8de65dd08182d79c8a88cb20e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: sp_hide_fringe
+    second: {fileID: 2100000, guid: 24b210c905bc4d50d91cbedf4e2e1bc3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: sp_leather
+    second: {fileID: 2100000, guid: d2586e3c93b37e0369fda82d1e254fcf, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: sp_leather_brown
+    second: {fileID: 2100000, guid: 6cc1a67d934e78536b5b5a9e8237633f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: sp_metal
+    second: {fileID: 2100000, guid: bb119c40e37b57f04bc28a8dc412d6aa, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: sp_staff_fur
+    second: {fileID: 2100000, guid: 87a46316de2baeb9f95f454e56608560, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: sp_staff_leather
+    second: {fileID: 2100000, guid: 2402ffde8eca88b038e2f00f7ae464e5, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: sp_wool
+    second: {fileID: 2100000, guid: 2e2c2f55c0036ca7a82988f95dbf1aa6, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule

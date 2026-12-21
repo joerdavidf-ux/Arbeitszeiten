@@ -1,94 +1,4 @@
 {
- "bead": {
-  "color": [
-   0.3499999940395355,
-   0.20000000298023224,
-   0.10000000149011612
-  ],
-  "texture": null,
-  "clip": false,
-  "rough": 0.800000011920929
- },
- "bone_pendant": {
-  "color": [
-   0.8999999761581421,
-   0.8600000143051147,
-   0.75
-  ],
-  "texture": null,
-  "clip": false,
-  "rough": 0.5
- },
- "feather_cream": {
-  "color": [
-   0.8500000238418579,
-   0.800000011920929,
-   0.6800000071525574
-  ],
-  "texture": null,
-  "clip": false,
-  "rough": 0.6000000238418579
- },
- "feather_dark": {
-  "color": [
-   0.11999999731779099,
-   0.10000000149011612,
-   0.09000000357627869
-  ],
-  "texture": null,
-  "clip": false,
-  "rough": 0.6000000238418579
- },
- "fur_base": {
-  "color": [
-   0.1599999964237213,
-   0.10999999940395355,
-   0.07999999821186066
-  ],
-  "texture": null,
-  "clip": false,
-  "rough": 0.949999988079071
- },
- "fur_brown": {
-  "color": [
-   0.30000001192092896,
-   0.20000000298023224,
-   0.11999999731779099
-  ],
-  "texture": null,
-  "clip": false,
-  "rough": 0.949999988079071
- },
- "fur_cream": {
-  "color": [
-   0.800000011920929,
-   0.7599999904632568,
-   0.6600000262260437
-  ],
-  "texture": null,
-  "clip": false,
-  "rough": 0.949999988079071
- },
- "fur_dark": {
-  "color": [
-   0.09000000357627869,
-   0.07000000029802322,
-   0.05999999865889549
-  ],
-  "texture": null,
-  "clip": false,
-  "rough": 0.949999988079071
- },
- "fur_gray": {
-  "color": [
-   0.41999998688697815,
-   0.4000000059604645,
-   0.3799999952316284
-  ],
-  "texture": null,
-  "clip": false,
-  "rough": 0.949999988079071
- },
  "schamanin.body": {
   "color": [
    1.0,
@@ -99,15 +9,15 @@
   "clip": true,
   "rough": 0.5
  },
- "schamanin.elvs_double_mh_braid": {
+ "schamanin.long01": {
   "color": [
-   1.0,
-   1.0,
-   1.0
+   0.18000000715255737,
+   0.1599999964237213,
+   0.15000000596046448
   ],
-  "texture": "braid01_diffuse_black.png.png",
+  "texture": "long01_diffuse.png.png",
   "clip": true,
-  "rough": 0.9960780143737793
+  "rough": 0.699999988079071
  },
  "schamanin.low-poly": {
   "color": [
@@ -121,63 +31,213 @@
  },
  "schamanin.toigo_bodice-style_top": {
   "color": [
-   0.18000000715255737,
-   0.15000000596046448,
-   0.14000000059604645
+   0.1599999964237213,
+   0.14000000059604645,
+   0.12999999523162842
   ],
   "texture": "Bodice.png.png",
   "clip": true,
   "rough": 0.800000011920929
  },
- "schamanin.toigo_wool_pants": {
+ "sp_bark": {
   "color": [
-   0.18000000715255737,
-   0.15000000596046448,
-   0.12999999523162842
+   0.800000011920929,
+   0.75,
+   0.699999988079071
   ],
-  "texture": "Pants_wool.png.png",
-  "clip": true,
-  "rough": 0.8039000034332275
+  "texture": "bark_d.jpg.png",
+  "clip": false,
+  "rough": 0.8999999761581421
  },
- "skirt_dark": {
+ "sp_bead_amber": {
   "color": [
-   0.07000000029802322,
-   0.05999999865889549,
+   0.44999998807907104,
+   0.20000000298023224,
    0.05999999865889549
   ],
   "texture": null,
   "clip": false,
-  "rough": 0.8999999761581421
+  "rough": 0.3499999940395355
  },
- "skirt_leather": {
+ "sp_bead_bone": {
   "color": [
-   0.12999999523162842,
-   0.09000000357627869,
-   0.07000000029802322
+   0.8500000238418579,
+   0.800000011920929,
+   0.6800000071525574
   ],
   "texture": null,
   "clip": false,
-  "rough": 0.8999999761581421
+  "rough": 0.5
  },
- "staff_leather": {
+ "sp_bead_dark": {
   "color": [
-   0.11999999731779099,
-   0.07000000029802322,
+   0.05999999865889549,
+   0.05000000074505806,
+   0.05000000074505806
+  ],
+  "texture": null,
+  "clip": false,
+  "rough": 0.30000001192092896
+ },
+ "sp_bead_red": {
+  "color": [
+   0.4000000059604645,
+   0.05999999865889549,
    0.03999999910593033
   ],
   "texture": null,
   "clip": false,
-  "rough": 0.800000011920929
+  "rough": 0.4000000059604645
  },
- "staff_wood": {
+ "sp_braid": {
   "color": [
-   0.2199999988079071,
-   0.14000000059604645,
-   0.07999999821186066
+   0.03500000014901161,
+   0.03200000151991844,
+   0.029999999329447746
   ],
   "texture": null,
   "clip": false,
+  "rough": 0.5
+ },
+ "sp_feather": {
+  "color": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "texture": "feather.png.png",
+  "clip": true,
+  "rough": 0.699999988079071
+ },
+ "sp_fringe": {
+  "color": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "texture": "fringe_dark.png.png",
+  "clip": true,
+  "rough": 0.949999988079071
+ },
+ "sp_fur_base": {
+  "color": [
+   0.800000011920929,
+   0.75,
+   0.699999988079071
+  ],
+  "texture": "fur_dark.png.png",
+  "clip": false,
+  "rough": 0.949999988079071
+ },
+ "sp_fur_dark": {
+  "color": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "texture": "fur_dark.png.png",
+  "clip": true,
+  "rough": 0.949999988079071
+ },
+ "sp_fur_white": {
+  "color": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "texture": "fur_white.png.png",
+  "clip": true,
+  "rough": 0.949999988079071
+ },
+ "sp_fur_wolf": {
+  "color": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "texture": "fur_wolf.png.png",
+  "clip": true,
+  "rough": 0.949999988079071
+ },
+ "sp_hair": {
+  "color": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "texture": "hair_strands.png.png",
+  "clip": true,
+  "rough": 0.5
+ },
+ "sp_hide_fringe": {
+  "color": [
+   0.8500000238418579,
+   0.8199999928474426,
+   0.800000011920929
+  ],
+  "texture": "fringe_hide.png.png",
+  "clip": true,
+  "rough": 0.8999999761581421
+ },
+ "sp_leather": {
+  "color": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "texture": "leather_dark.png.png",
+  "clip": false,
+  "rough": 0.699999988079071
+ },
+ "sp_leather_brown": {
+  "color": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "texture": "leather_brown.png.png",
+  "clip": false,
+  "rough": 0.75
+ },
+ "sp_metal": {
+  "color": [
+   0.550000011920929,
+   0.5299999713897705,
+   0.5
+  ],
+  "texture": null,
+  "clip": false,
+  "rough": 0.3499999940395355
+ },
+ "sp_staff_fur": {
+  "color": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "texture": "fur_dark.png.png",
+  "clip": true,
+  "rough": 0.949999988079071
+ },
+ "sp_staff_leather": {
+  "color": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "texture": "leather_brown.png.png",
+  "clip": false,
   "rough": 0.800000011920929
+ },
+ "sp_wool": {
+  "color": [
+   0.8500000238418579,
+   0.8199999928474426,
+   0.800000011920929
+  ],
+  "texture": "wool_dark.png.png",
+  "clip": false,
+  "rough": 0.949999988079071
  },
  "war_paint": {
   "color": [

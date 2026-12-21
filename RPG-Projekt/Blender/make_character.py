@@ -18,8 +18,9 @@ CHARACTERS = {
     "koch":   dict(gender=1.0, age=0.55, weight=0.55, muscle=0.5, height=0.5, clothes=["male_worksuit01", "shoes04"], hair="short01", skin="young_caucasian_male"),
     "schamane":  dict(gender=1.0, age=0.6, weight=0.45, muscle=0.6, height=0.6, clothes=["elvs_crude_t-shirt_male", "toigo_wool_pants"], hair="elvs_french_braid_variation", skin="middleage_caucasian_male", gear=["staff", "necklace", "fur", "facepaint"],
                       tint={"elvs_crude_t-shirt_male": (0.45, 0.36, 0.26), "toigo_wool_pants": (0.3, 0.24, 0.18)}),
-    "schamanin": dict(gender=0.0, age=0.5, weight=0.4, muscle=0.5, height=0.5, clothes=["toigo_bodice-style_top", "toigo_wool_pants"], hair="elvs_double_mh_braid", skin="young_caucasian_female", gear=["staff", "necklace", "fur", "skirt", "facepaint"],
-                      tint={"toigo_bodice-style_top": (0.18, 0.15, 0.14), "toigo_wool_pants": (0.18, 0.15, 0.13)}),
+    # Schamanin nach dem Referenzbild (Wikinger-Seherin): Korsett, langer Wollrock, Fellmantel, Zoepfe, rote Augenbemalung
+    "schamanin": dict(gender=0.0, age=0.5, weight=0.35, muscle=0.55, height=0.55, clothes=["toigo_bodice-style_top"], hair="long01", skin="young_caucasian_female", gear=["spakona", "facepaint"],
+                      tint={"toigo_bodice-style_top": (0.16, 0.14, 0.13), "long01": (0.18, 0.16, 0.15)}),
     "aeltester": dict(gender=1.0, age=1.0, weight=0.4, muscle=0.35, height=0.5, clothes=["elvs_crude_t-shirt_male", "toigo_wool_pants"], hair="elvs_french_braid_variation", skin="old_caucasian_male", gear=["staff", "necklace", "fur"],
                       tint={"elvs_crude_t-shirt_male": (0.38, 0.32, 0.27), "toigo_wool_pants": (0.25, 0.21, 0.17), "elvs_french_braid_variation": (2.8, 2.8, 3.0)}),
     "gast_a": dict(gender=1.0, age=0.6,  weight=0.4,  muscle=0.5, height=0.55, clothes=["male_casualsuit01", "shoes02"], hair="short03", skin="middleage_african_male"),
@@ -203,6 +204,18 @@ def add_skirt(rig):
     _bone_parent(skirt, rig, "pelvis")
     return skirt
 
+CLOTHES = []
+
+def add_spakona(rig):
+    """Komplette Ausstattung nach dem Referenzbild (siehe spakona.py)."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import importlib, spakona
+    importlib.reload(spakona)
+    bpy.context.view_layer.update()
+    c = spakona.prepare(BASE, rig, CLOTHES)
+    spakona.build_all(c, SC, c.ground)
+    spakona.build_staff(c, SC, _group_center(rig, "hand_r"))
+
 def add_facepaint(rig):
     """Rote Kriegsbemalung quer ueber die Augen und ein Strich ueber die Nase (liegt knapp auf der Haut)."""
     base = BASE
@@ -216,10 +229,10 @@ def add_facepaint(rig):
         ctr = base.matrix_world @ f.calc_center_median()
         if ctr.y > e.y + 0.01:
             continue
-        near_eye = min(math.hypot(ctr.x - (e.x + dx), ctr.z - e.z) for dx in (-0.032 * SC, 0.032 * SC)) < 0.017 * SC
-        band = 0.012 * SC < ctr.z - e.z < 0.034 * SC and abs(ctr.x - e.x) < 0.075 * SC   # Streifen ueber den Augen
-        under = -0.036 * SC < ctr.z - e.z < -0.014 * SC and abs(ctr.x - e.x) < 0.075 * SC and not near_eye   # Streifen unter den Augen
-        stripe = abs(ctr.x - e.x) < 0.006 * SC and e.z - 0.05 * SC < ctr.z < e.z + 0.09 * SC
+        near_eye = min(math.hypot(ctr.x - (e.x + dx), ctr.z - e.z) for dx in (-0.032 * SC, 0.032 * SC)) < 0.0125 * SC
+        band = -0.026 * SC < ctr.z - e.z < 0.03 * SC and abs(ctr.x - e.x) < 0.074 * SC   # breites Band ueber die Augen
+        under = False
+        stripe = abs(ctr.x - e.x) < 0.0055 * SC and e.z - 0.125 * SC < ctr.z < e.z - 0.088 * SC   # Strich unter der Lippe
         if (band or under or stripe) and not near_eye:
             keep.append(f)
     if not keep:
@@ -275,10 +288,12 @@ def build(name, spec):
     rig = HumanService.add_builtin_rig(base, "game_engine")
     for c in spec["clothes"]:
         HumanService.add_mhclo_asset(find("clothes", c), base, asset_type="Clothes", material_type="GAMEENGINE")
+    global CLOTHES
+    CLOTHES = [o for o in bpy.data.objects if o.type == "MESH" and o != base]
     HumanService.add_mhclo_asset(find("hair", spec["hair"]), base, asset_type="Hair", material_type="GAMEENGINE")
     HumanService.add_mhclo_asset(find("eyes", "low-poly"), base, asset_type="Eyes", material_type="GAMEENGINE")
     for g in spec.get("gear", []):
-        {"staff": add_staff, "necklace": add_necklace, "fur": add_fur, "skirt": add_skirt, "facepaint": add_facepaint}[g](rig)
+        {"spakona": add_spakona, "staff": add_staff, "necklace": add_necklace, "fur": add_fur, "skirt": add_skirt, "facepaint": add_facepaint}[g](rig)
     for o in bpy.data.objects:
         if o.type == "MESH":
             for cname, col in spec.get("tint", {}).items():
