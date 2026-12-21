@@ -11,6 +11,9 @@ public class ShamanGame : MonoBehaviour
     // ---------- Einstellungen ----------
     static readonly int[] StageLevels = { 1, 7, 15, 25 };                     // ab diesem Level gilt die Lebensphase
     static readonly string[] StageSuffix = { "_kind", "_heranwachsend", "_teen", "" };
+    // Koerpergroesse je Stufe relativ zum Erwachsenen (Kind, Heranwachsender, Teenager, Erwachsener)
+    static readonly float[] StageHeight = { 0.25f, 0.5f, 0.75f, 1.0f };
+    const float AdultHeadHeight = 1.686f;   // Kopf-Knochen des Erwachsenen (m)
     static readonly string[] StageNames = { "Kind", "Heranwachsender", "Teenager", "Erwachsener" };
     const float ModelYaw = 0f;           // falls das Modell falsch herum steht
     const float CampRadius = 18f;
@@ -158,6 +161,14 @@ public class ShamanGame : MonoBehaviour
         {
             var b = FindDeep(figureRoot, n);
             if (b) { bones[n] = b; restLocal[b] = b.localRotation; }
+        }
+        {   // Figur proportional auf die Zielgroesse bringen (Modell ist je Stufe unterschiedlich gross)
+            var hb = FindDeep(model.transform, "head");
+            if (hb)
+            {
+                float cur = hb.position.y - figure.transform.position.y;
+                if (cur > 0.05f) model.transform.localScale = Vector3.one * (StageHeight[stage] * AdultHeadHeight / cur);
+            }
         }
         SetupStaff(model.transform);
         foreach (var r in figure.GetComponentsInChildren<Renderer>()) { r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On; }
@@ -727,7 +738,7 @@ public class ShamanGame : MonoBehaviour
         var diagStyle = new GUIStyle(small) { alignment = TextAnchor.LowerRight, fontSize = Mathf.Max(11, h / 70) };
         var rp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline;
         var cams = FindObjectsByType<Camera>(FindObjectsSortMode.None);
-        GUI.Label(new Rect(0, h - h / 12f, w - 10, h / 14f), "VERSION 8 | GPU: " + SystemInfo.graphicsDeviceName + " | API: " + SystemInfo.graphicsDeviceType + " | RP: " + (rp ? rp.name : "KEINE") + " | Qualitaet: " + QualitySettings.names[QualitySettings.GetQualityLevel()] + " | Kameras: " + cams.Length + (cams.Length > 0 ? " (enabled=" + cams[0].enabled + ", Objekte=" + FindObjectsByType<Renderer>(FindObjectsSortMode.None).Length + ")" : ""), diagStyle);
+        GUI.Label(new Rect(0, h - h / 12f, w - 10, h / 14f), "VERSION 9 | GPU: " + SystemInfo.graphicsDeviceName + " | API: " + SystemInfo.graphicsDeviceType + " | RP: " + (rp ? rp.name : "KEINE") + " | Qualitaet: " + QualitySettings.names[QualitySettings.GetQualityLevel()] + " | Kameras: " + cams.Length + (cams.Length > 0 ? " (enabled=" + cams[0].enabled + ", Objekte=" + FindObjectsByType<Renderer>(FindObjectsSortMode.None).Length + ")" : ""), diagStyle);
         if (menuOpen)
         {
             GUI.Box(new Rect(w * 0.35f, h * 0.25f, w * 0.3f, h * 0.5f), "");
