@@ -197,3 +197,54 @@ def tent_hide(out_path, w=1024, h=1024, seed=50):
 if __name__ == "__main__":
     tent_hide(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "RPG", "Assets", "Resources", "Tex", "tent_d.jpg"))
     print("tent ok")
+
+def tunic_hide(name, seed=60, w=512, h=1024):
+    """Abgetragenes, dunkles Leder/Wolle mit zerfranstem, zerrissenem Saum unten (Alpha)."""
+    rnd = random.Random(seed)
+    n = noise(w, h, 6, seed, 5); f = noise(w, h, 50, seed + 1, 2); stain = noise(w, h, 3, seed + 2, 3)
+    v = 0.62 + 0.3 * (n - 0.5) + 0.12 * (f - 0.5) - 0.18 * np.clip(stain - 0.55, 0, 1) * 3
+    col = np.array([0.30, 0.23, 0.17])
+    img = np.zeros((h, w, 4))
+    img[..., :3] = np.clip(col[None, None, :] * v[..., None], 0, 1)
+    # Naehte/Flicken
+    yy, xx = np.mgrid[0:h, 0:w]
+    img[..., :3] *= (1 - 0.25 * ((np.abs(xx - w * 0.5) < 2) & (yy % 12 < 7)))[..., None]
+    alpha = np.ones((h, w))
+    x = 0
+    while x < w:   # zerrissene Zacken unten
+        sw = rnd.randint(10, 40); L = rnd.uniform(0.72, 0.97)
+        for xi in range(x, min(w, x + sw)):
+            t = (xi - x) / sw
+            cut = L + (1 - L) * (abs(t - 0.5) * 2) ** 0.7 * rnd.uniform(0.0, 0.25)
+            alpha[int(h * min(0.995, cut)):, xi] = 0
+        x += sw
+    img[..., 3] = alpha
+    Image.fromarray((img * 255).astype(np.uint8)).save(os.path.join(OUT, name + ".png"))
+
+def wraps(name, seed=61, w=512, h=512):
+    """Dunkler Stoff mit ueberkreuzten Lederriemen (Bein- und Armwickel)."""
+    n = noise(w, h, 8, seed, 4)
+    base = np.clip(np.array([0.16, 0.13, 0.11])[None, None, :] * (0.8 + 0.4 * (n - 0.5))[..., None], 0, 1)
+    im = Image.fromarray((base * 255).astype(np.uint8)).convert("RGB")
+    d = ImageDraw.Draw(im)
+    strap = (96, 66, 42); dark = (50, 34, 22)
+    for k in range(-4, 6):
+        x0 = k * w / 4
+        for sgn in (1, -1):
+            pts = [(x0, 0), (x0 + sgn * w / 2, h)] if sgn > 0 else [(x0 + w / 2, 0), (x0, h)]
+            d.line(pts, fill=dark, width=34); d.line(pts, fill=strap, width=26)
+    for y in range(0, h, 64):   # waagerechte Wicklungen
+        d.line([(0, y), (w, y + 6)], fill=dark, width=10); d.line([(0, y), (w, y + 6)], fill=(110, 80, 52), width=6)
+    im.filter(ImageFilter.SMOOTH).save(os.path.join(OUT, name + ".png"))
+
+def sash(name, seed=62, w=256, h=256):
+    n = noise(w, h, 10, seed, 3)
+    yy, xx = np.mgrid[0:h, 0:w]
+    v = 0.75 + 0.3 * (n - 0.5) + 0.12 * np.sin(yy * 0.6)
+    img = np.clip(np.array([0.42, 0.33, 0.22])[None, None, :] * v[..., None], 0, 1)
+    Image.fromarray((img * 255).astype(np.uint8)).save(os.path.join(OUT, name + ".png"))
+
+if __name__ == "__main__":
+    tunic_hide("tunic_hide"); wraps("wraps"); sash("sash")
+    fur_card("fur_light", base=(0.62, 0.55, 0.45), tip=(0.85, 0.8, 0.7), root=(0.32, 0.26, 0.2), seed=63, locks=40)
+    print("kid tex ok")

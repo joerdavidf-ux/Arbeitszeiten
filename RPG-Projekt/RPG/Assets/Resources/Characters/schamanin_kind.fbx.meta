@@ -52,13 +52,73 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: kid_braid
+    second: {fileID: 2100000, guid: 43cfc3beb3efa3c788c496221ab7d3a5, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: kid_fur_base
+    second: {fileID: 2100000, guid: 24fb1078c44ce9d878f0c7ddedcb70c1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: kid_fur_light
+    second: {fileID: 2100000, guid: 5fef761e17310275aae253a58df893e1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: kid_fur_wolf
+    second: {fileID: 2100000, guid: 98d8b3dbd424c24bfa46c4ef0eff8d2b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: kid_hair
+    second: {fileID: 2100000, guid: ba4f289f2771bcb258e28ec8b3341011, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: kid_sash
+    second: {fileID: 2100000, guid: fea50bb3a3d15bb65ad60ae68ad2c244, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: kid_tie
+    second: {fileID: 2100000, guid: ed0e96caa498e2514acd74ba6a21609b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: kid_tunic
+    second: {fileID: 2100000, guid: d1950d4206ab884ec8d021b3bf34f2f3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: kid_wraps
+    second: {fileID: 2100000, guid: 7d78e3d4641712d2198dc874a588ba05, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: schamanin_kind.body
     second: {fileID: 2100000, guid: 91e9252373637be6faa69cb7982f14b5, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: schamanin_kind.culturalibre_hair_01
+    second: {fileID: 2100000, guid: 1869a29c83c4f10b984eda9003f352c1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: schamanin_kind.elvs_double_mh_braid
     second: {fileID: 2100000, guid: 7af00b1bb113f9cfbac879254175e75e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: schamanin_kind.eyebrow001
+    second: {fileID: 2100000, guid: 72d4e34aa65c4426281e99d6f5716cb4, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: schamanin_kind.eyelashes01
+    second: {fileID: 2100000, guid: 4111ebf3ad7a96a6aba922230d5ee264, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule

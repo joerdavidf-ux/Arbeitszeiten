@@ -21,6 +21,11 @@ CHARACTERS = {
     # Schamanin nach dem Referenzbild (Wikinger-Seherin): Korsett, langer Wollrock, Fellmantel, Zoepfe, rote Augenbemalung
     "schamanin": dict(gender=0.0, age=0.5, weight=0.35, muscle=0.55, height=0.55, clothes=["toigo_bodice-style_top"], hair="long01", skin="young_caucasian_female", gear=["spakona", "facepaint"],
                       tint={"toigo_bodice-style_top": (0.16, 0.14, 0.13), "long01": (0.18, 0.16, 0.15)}),
+    # Kind nach dem neuen Referenzbild (Spielbeginn): normales Stammeskind ohne Ausruestung
+    "kind_m": dict(gender=1.0, age=0.12, weight=0.4, muscle=0.45, height=0.5, clothes=["toigo_wool_pants"], hair="cortu_short_messy_hair", skin="young_caucasian_male", gear=["kid"], brows="eyebrow001", lashes="eyelashes01",
+                   tint={"toigo_wool_pants": (0.22, 0.18, 0.15), "cortu_short_messy_hair": (0.13, 0.1, 0.08), "culturalibre_hair_01": (0.13, 0.1, 0.08), "low-poly": (0.7, 0.75, 0.8), "SKIN": (0.9, 0.74, 0.62)}),
+    "kind_w": dict(gender=0.0, age=0.12, weight=0.4, muscle=0.4, height=0.5, clothes=["toigo_wool_pants"], hair="culturalibre_hair_01", skin="young_caucasian_female", gear=["kid"], brows="eyebrow001", lashes="eyelashes01",
+                   tint={"toigo_wool_pants": (0.22, 0.18, 0.15), "cortu_short_messy_hair": (0.13, 0.1, 0.08), "culturalibre_hair_01": (0.13, 0.1, 0.08), "low-poly": (0.7, 0.75, 0.8), "SKIN": (0.9, 0.74, 0.62)}),
     "aeltester": dict(gender=1.0, age=1.0, weight=0.4, muscle=0.35, height=0.5, clothes=["elvs_crude_t-shirt_male", "toigo_wool_pants"], hair="elvs_french_braid_variation", skin="old_caucasian_male", gear=["staff", "necklace", "fur"],
                       tint={"elvs_crude_t-shirt_male": (0.38, 0.32, 0.27), "toigo_wool_pants": (0.25, 0.21, 0.17), "elvs_french_braid_variation": (2.8, 2.8, 3.0)}),
     "gast_a": dict(gender=1.0, age=0.6,  weight=0.4,  muscle=0.5, height=0.55, clothes=["male_casualsuit01", "shoes02"], hair="short03", skin="middleage_african_male"),
@@ -216,7 +221,20 @@ def add_spakona(rig):
     spakona.build_all(c, SC, c.ground)
     spakona.build_staff(c, SC, _group_center(rig, "hand_r"))
 
-def add_facepaint(rig):
+def add_kid(rig):
+    """Kind nach Referenzbild: schlichte Kleidung, KEINE Ausruestung (siehe kidgear.py)."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import importlib, spakona, kidgear
+    importlib.reload(spakona); importlib.reload(kidgear)
+    bpy.context.view_layer.update()
+    c = spakona.prepare(BASE, rig, CLOTHES)
+    kidgear.build_kid(c, SC, female=True)
+
+def add_kidpaint(rig):
+    """Roter Strich mitten auf der Stirn + roter Wisch unter den Augen ueber die Wangen."""
+    return add_facepaint(rig, kid=True)
+
+def add_facepaint(rig, kid=False):
     """Rote Kriegsbemalung quer ueber die Augen und ein Strich ueber die Nase (liegt knapp auf der Haut)."""
     base = BASE
     eyes = next(o for o in bpy.data.objects if o.type == "MESH" and o.name.endswith("low-poly"))
@@ -233,6 +251,11 @@ def add_facepaint(rig):
         band = -0.026 * SC < ctr.z - e.z < 0.03 * SC and abs(ctr.x - e.x) < 0.074 * SC   # breites Band ueber die Augen
         under = False
         stripe = abs(ctr.x - e.x) < 0.0055 * SC and e.z - 0.125 * SC < ctr.z < e.z - 0.088 * SC   # Strich unter der Lippe
+        if kid:
+            band = False
+            stripe = abs(ctr.x - e.x) < 0.0075 * SC and e.z + 0.012 * SC < ctr.z < e.z + 0.095 * SC     # Stirnstrich
+            dxs = abs(abs(ctr.x - e.x) - 0.036 * SC)
+            under = dxs < 0.026 * SC and -0.034 * SC < ctr.z - e.z < -0.014 * SC + 0.006 * SC * (1 - dxs / (0.026 * SC))
         if (band or under or stripe) and not near_eye:
             keep.append(f)
     if not keep:
@@ -290,14 +313,19 @@ def build(name, spec):
         HumanService.add_mhclo_asset(find("clothes", c), base, asset_type="Clothes", material_type="GAMEENGINE")
     global CLOTHES
     CLOTHES = [o for o in bpy.data.objects if o.type == "MESH" and o != base]
-    HumanService.add_mhclo_asset(find("hair", spec["hair"]), base, asset_type="Hair", material_type="GAMEENGINE")
+    if spec["hair"] != "none":
+        HumanService.add_mhclo_asset(find("hair", spec["hair"]), base, asset_type="Hair", material_type="GAMEENGINE")
     HumanService.add_mhclo_asset(find("eyes", "low-poly"), base, asset_type="Eyes", material_type="GAMEENGINE")
+    if spec.get("brows"):     # Augenbrauen + Wimpern: ohne sie wirkt ein Gesicht puppenhaft
+        HumanService.add_mhclo_asset(find("eyebrows", spec["brows"]), base, asset_type="Eyebrows", material_type="GAMEENGINE")
+    if spec.get("lashes"):
+        HumanService.add_mhclo_asset(find("eyelashes", spec["lashes"]), base, asset_type="Eyelashes", material_type="GAMEENGINE")
     for g in spec.get("gear", []):
-        {"spakona": add_spakona, "staff": add_staff, "necklace": add_necklace, "fur": add_fur, "skirt": add_skirt, "facepaint": add_facepaint}[g](rig)
+        {"spakona": add_spakona, "staff": add_staff, "necklace": add_necklace, "fur": add_fur, "skirt": add_skirt, "facepaint": add_facepaint, "kid": add_kid, "kidpaint": add_kidpaint}[g](rig)
     for o in bpy.data.objects:
         if o.type == "MESH":
             for cname, col in spec.get("tint", {}).items():
-                if o.name.endswith(cname):
+                if o.name.endswith(cname) or (cname == "SKIN" and o == base):
                     tint_material(o, col)
     # Erst jetzt Figur samt Skelett und Zubehoer so anheben, dass die Fuesse auf z=0 stehen.
     # (MPFBs feet_on_ground verschiebt nur das Netz, nicht das Skelett -> Gelenke sassen 0,8 m zu tief.)
@@ -416,6 +444,8 @@ if __name__ == "__main__":
         spec = dict(CHARACTERS[key])
         if stage and STAGES[stage] is not None:
             spec["age"] = STAGES[stage]
+        if stage == "kind" and key in ("schamane", "schamanin"):   # Spielbeginn: normales Stammeskind ohne Ausruestung
+            spec = dict(CHARACTERS["kind_w" if key == "schamanin" else "kind_m"])
         base, rig = build(n, spec)
         export(n, rig)
         print("EXPORTED", n)
