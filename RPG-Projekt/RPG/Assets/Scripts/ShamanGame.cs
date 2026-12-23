@@ -56,7 +56,7 @@ public class ShamanGame : MonoBehaviour
 
     // Inventar & Kamera
     readonly Dictionary<string, int> inventory = new Dictionary<string, int>();
-    bool debugWalk; bool invOpen; bool menuOpen; float camZoom = 1f, camYaw;
+    bool debugWalk; bool invOpen; bool menuOpen; bool overview; float camZoom = 1f, camYaw;
     static readonly Vector3 HerbSpot = new Vector3(-3f, 0, -6.8f);
     void AddItem(string n, int c = 1) { inventory[n] = (inventory.TryGetValue(n, out var v) ? v : 0) + c; Say("+ " + c + "x " + n, 1.6f); }
     void InitInventory() { inventory.Clear(); inventory["Schamanenstab"] = 1; inventory["Knochenkette"] = 1; inventory["Pelzmantel"] = 1; inventory["Wasserschlauch"] = 1; }
@@ -346,7 +346,7 @@ public class ShamanGame : MonoBehaviour
         if (campRoot == null) BuildCamp(); else campRoot.SetActive(true);
         state = State.Camp;
         RenderSettings.fog = true; RenderSettings.fogMode = FogMode.ExponentialSquared;
-        RenderSettings.fogColor = new Color(0.66f, 0.74f, 0.78f); RenderSettings.fogDensity = 0.0085f;
+        RenderSettings.fogColor = new Color(0.66f, 0.74f, 0.78f); RenderSettings.fogDensity = 0.0055f;
         RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
         RenderSettings.ambientSkyColor = new Color(0.58f, 0.66f, 0.75f); RenderSettings.ambientEquatorColor = new Color(0.46f, 0.48f, 0.42f); RenderSettings.ambientGroundColor = new Color(0.24f, 0.21f, 0.17f);
         Camera.main.backgroundColor = new Color(0.66f, 0.74f, 0.78f);
@@ -371,9 +371,11 @@ public class ShamanGame : MonoBehaviour
         float cur = byWidth ? Mathf.Max(b.size.x, b.size.z) : b.size.y;
         float k = cur > 0.001f ? size / cur : 1f;
         go.transform.localScale = Vector3.one * k;
-        go.transform.position = parent.TransformPoint(pos);
+        var wp = parent.TransformPoint(pos);
+        if (groundFollow && terrain) wp.y = GroundY(wp);
+        go.transform.position = wp;
         b = rends[0].bounds; foreach (var r in rends) b.Encapsulate(r.bounds);
-        go.transform.position += new Vector3(0, parent.TransformPoint(pos).y - b.min.y, 0);
+        go.transform.position += new Vector3(0, wp.y - b.min.y - (groundFollow ? 0.05f : 0f), 0);
         foreach (var r in rends) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
         return go;
     }
@@ -389,11 +391,11 @@ public class ShamanGame : MonoBehaviour
             if (go != null)
             {   // Detailstufen: nah = echtes Modell, fern = einfacher Kegelbaum
                 var far = new GameObject("BaumFern").transform; far.SetParent(go.transform.parent, false); far.position = go.transform.position;
-                var c1 = Cone(far, new Vector3(0, 1.2f * s, 0), 1.9f * s, 0.05f, 6.3f * s, "Leaf", 8); var c2 = Cone(far, new Vector3(0, 0, 0), 0.18f * s, 0.12f * s, 1.3f * s, "Wood", 6);
+                var c1 = Cone(far, new Vector3(0, 1.2f * s, 0), 1.7f * s, 0.05f, 6.3f * s, "Leaf", 10); var c2 = Cone(far, new Vector3(0, 0, 0), 0.18f * s, 0.12f * s, 1.3f * s, "Wood", 6);
                 var root = new GameObject("Baum").transform; root.SetParent(go.transform.parent, false); root.position = go.transform.position;
                 go.transform.SetParent(root, true); far.SetParent(root, true);
                 var lod = root.gameObject.AddComponent<LODGroup>();
-                lod.SetLODs(new[] { new LOD(0.14f, go.GetComponentsInChildren<Renderer>()), new LOD(0.004f, new Renderer[] { c1.GetComponent<Renderer>(), c2.GetComponent<Renderer>() }) });
+                lod.SetLODs(new[] { new LOD(0.05f, go.GetComponentsInChildren<Renderer>()), new LOD(0.004f, new Renderer[] { c1.GetComponent<Renderer>(), c2.GetComponent<Renderer>() }) });
                 lod.RecalculateBounds();
                 return;
             }
@@ -609,14 +611,106 @@ public class ShamanGame : MonoBehaviour
         return ps;
     }
 
+    // ---------- Landschaft (Unity-Terrain): flaches Lager, Huegel, Berge, Seesenke, Pfad ----------
+    Terrain terrain; bool groundFollow;
+    const float TerrainSize = 420f, TerrainBase = -6f, TerrainHeight = 170f;
+    public float GroundY(Vector3 w) { return terrain ? terrain.SampleHeight(w) + terrain.transform.position.y : 0f; }
+
+    static float SStep(float a, float b, float x) { float t = Mathf.Clamp01((x - a) / (b - a)); return t * t * (3f - 2f * t); }
+    static float Fbm(float x, float z, int oct)
+    {
+        float v = 0, amp = 1, tot = 0, f = 1;
+        for (int i = 0; i < oct; i++) { v += Mathf.PerlinNoise(x * f + 31.7f * i, z * f + 17.3f * i) * amp; tot += amp; amp *= 0.5f; f *= 2f; }
+        return v / tot;
+    }
+    float PathOffset(float x, float z, out float along)
+    {
+        var dir = new Vector2(LakePos.x, LakePos.z).normalized; var p = new Vector2(x, z);
+        along = Vector2.Dot(p, dir);
+        var side = new Vector2(-dir.y, dir.x);
+        float wiggle = Mathf.Sin(along * 0.15f) * 1.6f;
+        return Mathf.Abs(Vector2.Dot(p, side) - wiggle);
+    }
+    float HeightAt(float x, float z)
+    {
+        float r = Mathf.Sqrt(x * x + z * z);
+        float hills = (Fbm(x * 0.011f + 50f, z * 0.011f + 50f, 4) - 0.38f) * 26f;
+        float h = hills * SStep(21f, 58f, r);
+        float ridge = 1f - Mathf.Abs(Fbm(x * 0.0065f + 200f, z * 0.0065f, 4) * 2f - 1f);
+        float mMask = SStep(112f, 185f, r);
+        h += mMask * (20f + ridge * ridge * 115f);
+        // Pfad zum See bleibt begehbar
+        float along; float off = PathOffset(x, z, out along);
+        float lakeDist = new Vector2(x - LakePos.x, z - LakePos.z).magnitude;
+        if (along > 8f && along < LakePos.magnitude + 4f) h = Mathf.Lerp(Mathf.Min(h, 0.6f), h, SStep(3f, 12f, off));
+        // Seesenke mit flachem Ufer
+        h = Mathf.Lerp(0f, h, SStep(LakeRadius + 3f, LakeRadius + 16f, lakeDist));
+        h = Mathf.Lerp(-1.8f, h, SStep(LakeRadius - 4f, LakeRadius + 1.5f, lakeDist));
+        return h;
+    }
+
+    void BuildTerrain(Transform parent)
+    {
+        int res = 513;
+        var td = new TerrainData { heightmapResolution = res };
+        td.size = new Vector3(TerrainSize, TerrainHeight, TerrainSize);
+        var hs = new float[res, res];
+        for (int zi = 0; zi < res; zi++)
+            for (int xi = 0; xi < res; xi++)
+            {
+                float x = -TerrainSize / 2f + xi / (float)(res - 1) * TerrainSize, z = -TerrainSize / 2f + zi / (float)(res - 1) * TerrainSize;
+                hs[zi, xi] = Mathf.Clamp01((HeightAt(x, z) - TerrainBase) / TerrainHeight);
+            }
+        td.SetHeights(0, 0, hs);
+        // Bodenschichten: Gras, Erde, Fels, Waldboden
+        TerrainLayer L(string tex, float tile)
+        {
+            var l = new TerrainLayer { diffuseTexture = Resources.Load<Texture2D>("Tex/" + tex + "_d"), normalMapTexture = Resources.Load<Texture2D>("Tex/" + tex + "_n"), tileSize = new Vector2(tile, tile) };
+            l.normalScale = 1f; l.smoothness = 0.05f; return l;
+        }
+        var lg = L("grass", 5f); lg.diffuseRemapMax = new Vector4(0.8f, 1.0f, 0.65f, 1f);    // saftigeres Gruen
+        var lr = L("rock", 9f); lr.diffuseRemapMax = new Vector4(0.85f, 0.85f, 0.88f, 1f);
+        td.terrainLayers = new[] { lg, L("mud", 4f), lr, L("ground", 5f) };
+        int ar = 512; td.alphamapResolution = ar;
+        var al = new float[ar, ar, 4];
+        for (int zi = 0; zi < ar; zi++)
+            for (int xi = 0; xi < ar; xi++)
+            {
+                float u = xi / (float)(ar - 1), v = zi / (float)(ar - 1);
+                float x = -TerrainSize / 2f + u * TerrainSize, z = -TerrainSize / 2f + v * TerrainSize;
+                float r = Mathf.Sqrt(x * x + z * z);
+                float h = HeightAt(x, z), steep = td.GetSteepness(u, v);
+                float n = Mathf.PerlinNoise(x * 0.08f, z * 0.08f);
+                float along; float off = PathOffset(x, z, out along);
+                float lakeDist = new Vector2(x - LakePos.x, z - LakePos.z).magnitude;
+                float rock = Mathf.Max(SStep(26f, 40f, steep), SStep(40f, 70f, h + n * 10f));
+                float dirt = Mathf.Max(1f - SStep(12f + n * 4f, 17f + n * 4f, r), along > 8f && along < LakePos.magnitude ? 1f - SStep(1.4f, 2.8f + n, off) : 0f);
+                dirt = Mathf.Max(dirt, 1f - SStep(LakeRadius - 0.5f, LakeRadius + 2.5f + n * 2f, lakeDist));
+                float forest = 0.6f * SStep(0.5f, 0.7f, Mathf.PerlinNoise(x * 0.02f + 9f, z * 0.02f + 3f)) * SStep(20f, 30f, r);
+                float grass = 1f;
+                float[] w = { grass * (1 - forest), dirt * 1.5f, rock * 2f, forest };
+                if (dirt > 0.01f) { w[0] *= 1 - dirt; w[3] *= 1 - dirt; }
+                if (rock > 0.01f) { w[0] *= 1 - rock; w[1] *= 1 - rock; w[3] *= 1 - rock; }
+                float sum = w[0] + w[1] + w[2] + w[3] + 1e-4f;
+                for (int k = 0; k < 4; k++) al[zi, xi, k] = w[k] / sum;
+            }
+        td.SetAlphamaps(0, 0, al);
+        var go = Terrain.CreateTerrainGameObject(td);
+        go.name = "Landschaft";
+        go.transform.SetParent(parent, false);
+        go.transform.position = new Vector3(-TerrainSize / 2f, TerrainBase, -TerrainSize / 2f);
+        terrain = go.GetComponent<Terrain>();
+        var tm = Mat("TerrainLit"); if (tm) terrain.materialTemplate = tm;
+        terrain.heightmapPixelError = 4f; terrain.basemapDistance = 180f;
+        terrain.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+        var col = go.GetComponent<Collider>(); if (col) Destroy(col);
+    }
+
     // Grosse Welt: Wald mit Detailstufen, See, Weg, Berge am Horizont
     void BuildWorld(Transform r)
     {
-        var groundMat = new Material(Mat("Grass")); groundMat.SetTextureScale("_BaseMap", new Vector2(110, 110)); groundMat.SetTextureScale("_BumpMap", new Vector2(110, 110));
-        var gnd = P(PrimitiveType.Cylinder, r, new Vector3(0, -0.16f, 0), new Vector3(300, 0.15f, 300), "Grass"); gnd.GetComponent<Renderer>().sharedMaterial = groundMat;
-        // See
-        var lake = P(PrimitiveType.Cylinder, r, LakePos + new Vector3(0, -0.02f, 0), new Vector3(LakeRadius * 2f, 0.02f, LakeRadius * 1.7f * 1.2f), "Water");
-        P(PrimitiveType.Cylinder, r, LakePos + new Vector3(0, -0.04f, 0), new Vector3(LakeRadius * 2.25f, 0.02f, LakeRadius * 2.25f * 1.02f), "Dirt");
+        // See (Wasserflaeche in der Senke der Landschaft)
+        P(PrimitiveType.Cylinder, r, LakePos + new Vector3(0, -0.35f, 0), new Vector3(LakeRadius * 2.3f, 0.01f, LakeRadius * 2.3f), "Water");
         var rl = new System.Random(8);
         for (int i = 0; i < 26; i++)
         {
@@ -625,13 +719,7 @@ public class ShamanGame : MonoBehaviour
             if (i % 3 == 0) NatFit(rl.Next(2) == 0 ? "rock_moss_set_01" : "rock_moss_set_02", r, q, (float)rl.NextDouble() * 360f, 0.8f + (float)rl.NextDouble(), true);
             else NatFit("fern_02", r, q, (float)rl.NextDouble() * 360f, 0.8f + (float)rl.NextDouble() * 0.4f);
         }
-        // Trampelpfad vom Lagerausgang zum See
         var dir = new Vector3(LakePos.x, 0, LakePos.z).normalized;
-        for (float d = 14f; d < LakePos.magnitude - LakeRadius + 1f; d += 2.2f)
-        {
-            var q = dir * d + Vector3.Cross(dir, Vector3.up) * Mathf.Sin(d * 0.15f) * 1.6f;
-            P(PrimitiveType.Cylinder, r, q + new Vector3(0, -0.07f, 0), new Vector3(2.6f, 0.05f, 2.6f), "Dirt");
-        }
         // Wald: viele Baeume, ferne Baeume werden zu einfachen Kegeln (Detailstufen) -> laeuft fluessig
         var rng = new System.Random(5);
         int placed = 0;
@@ -645,6 +733,7 @@ public class ShamanGame : MonoBehaviour
             var along = Vector3.Dot(pp, dir); var off = (pp - dir * along).magnitude;
             if (along > 10f && along < LakePos.magnitude && off < 4f) continue;   // Weg frei lassen
             if (d < 30f && rng.NextDouble() < 0.4) continue;
+            if (HeightAt(pp.x, pp.z) > 38f) continue;
             Tree(r, pp, 0.9f + (float)rng.NextDouble() * 0.8f);
             placed++;
         }
@@ -660,17 +749,6 @@ public class ShamanGame : MonoBehaviour
                      : NatFit("wild_rooibos_bush", r, pp, (float)rng.NextDouble() * 360f, 0.9f);
             if (go) AddCull(go, 0.012f);
         }
-        // Berge am Horizont (verschwimmen im Dunst)
-        var rm = new System.Random(21);
-        for (int i = 0; i < 30; i++)
-        {
-            float a = i / 30f * Mathf.PI * 2f + (float)rm.NextDouble() * 0.15f;
-            float d = 175f + (float)rm.NextDouble() * 70f, hgt = 40f + (float)rm.NextDouble() * 55f, rad = 45f + (float)rm.NextDouble() * 35f;
-            var mpos = new Vector3(Mathf.Cos(a) * d, -2f, Mathf.Sin(a) * d);
-            var mt = new GameObject("Berg").transform; mt.SetParent(r, false); mt.localPosition = mpos;
-            Cone(mt, Vector3.zero, rad, rad * 0.08f, hgt, "Mountain", 9).transform.localRotation = Quaternion.Euler(0, (float)rm.NextDouble() * 360f, 0);
-            Cone(mt, new Vector3(0, hgt * 0.72f, 0), rad * 0.08f + rad * 0.92f * 0.28f + 0.3f, rad * 0.08f, hgt * 0.28f + 0.2f, "Snow", 9).transform.localRotation = Quaternion.Euler(0, (float)rm.NextDouble() * 360f, 0);
-        }
     }
 
     // Kleine Objekte in grosser Entfernung nicht mehr zeichnen
@@ -685,7 +763,7 @@ public class ShamanGame : MonoBehaviour
     {
         campRoot = new GameObject("Lager");
         var r = campRoot.transform;
-        P(PrimitiveType.Cylinder, r, new Vector3(0, -0.06f, 0), new Vector3(34, 0.1f, 34), "Dirt");
+        BuildTerrain(r); groundFollow = true;
         // Feuerstelle
         var fire = new GameObject("Feuer").transform; fire.SetParent(r, false); fire.localPosition = Vector3.zero;
         BuildFire(fire);
@@ -838,6 +916,7 @@ public class ShamanGame : MonoBehaviour
         // nicht durch das Feuer laufen
         var fromFire = new Vector2(p.x, p.z);
         if (fromFire.magnitude < 1.8f) { fromFire = fromFire.normalized * 1.8f; p.x = fromFire.x; p.z = fromFire.y; }
+        p.y = GroundY(p);
         figure.transform.position = p;
         float sp = velocity.magnitude;
         walkAmount = Mathf.MoveTowards(walkAmount, Mathf.Clamp01(sp / 2f), 6f * Time.deltaTime);
@@ -862,8 +941,17 @@ public class ShamanGame : MonoBehaviour
             if (kb.equalsKey.isPressed || kb.numpadPlusKey.isPressed) camZoom = Mathf.Max(0.25f, camZoom - Time.deltaTime);
             if (kb.minusKey.isPressed || kb.numpadMinusKey.isPressed) camZoom = Mathf.Min(2.2f, camZoom + Time.deltaTime);
         }
+        if (kb != null && kb.f3Key.wasPressedThisFrame) overview = !overview;
+        if (overview)
+        {   // Vogelperspektive ueber die Landschaft
+            var ov = figure.transform.position + Quaternion.Euler(0, camYaw, 0) * new Vector3(0, 55f, -95f) * camZoom;
+            cam.transform.position = Vector3.Lerp(cam.transform.position, ov, 3f * Time.deltaTime);
+            cam.transform.LookAt(figure.transform.position + Quaternion.Euler(0, camYaw, 0) * new Vector3(0, 0, 40f));
+            return;
+        }
         float hs = curHeight > 0f ? curHeight : StageHeight[figureStage];
         var want = figure.transform.position + Quaternion.Euler(0, camYaw, 0) * (new Vector3(0, 4.3f, -5.4f) * camZoom * (0.75f + 0.25f * hs));
+        want.y = Mathf.Max(want.y, GroundY(want) + 0.6f);
         cam.transform.position = Vector3.Lerp(cam.transform.position, want, 8f * Time.deltaTime);
         cam.transform.LookAt(figure.transform.position + Vector3.up * 1.2f * (0.6f + 0.4f * hs));
     }
@@ -1010,7 +1098,7 @@ public class ShamanGame : MonoBehaviour
         var diagStyle = new GUIStyle(small) { alignment = TextAnchor.LowerRight, fontSize = Mathf.Max(11, h / 70) };
         var rp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline;
         var cams = FindObjectsByType<Camera>(FindObjectsSortMode.None);
-        GUI.Label(new Rect(0, h - h / 12f, w - 10, h / 14f), "VERSION 11 | GPU: " + SystemInfo.graphicsDeviceName + " | API: " + SystemInfo.graphicsDeviceType + " | RP: " + (rp ? rp.name : "KEINE") + " | Qualitaet: " + QualitySettings.names[QualitySettings.GetQualityLevel()] + " | Kameras: " + cams.Length + (cams.Length > 0 ? " (enabled=" + cams[0].enabled + ", Objekte=" + FindObjectsByType<Renderer>(FindObjectsSortMode.None).Length + ")" : ""), diagStyle);
+        GUI.Label(new Rect(0, h - h / 12f, w - 10, h / 14f), "VERSION 12 | GPU: " + SystemInfo.graphicsDeviceName + " | API: " + SystemInfo.graphicsDeviceType + " | RP: " + (rp ? rp.name : "KEINE") + " | Qualitaet: " + QualitySettings.names[QualitySettings.GetQualityLevel()] + " | Kameras: " + cams.Length + (cams.Length > 0 ? " (enabled=" + cams[0].enabled + ", Objekte=" + FindObjectsByType<Renderer>(FindObjectsSortMode.None).Length + ")" : ""), diagStyle);
         if (menuOpen)
         {
             GUI.Box(new Rect(w * 0.35f, h * 0.25f, w * 0.3f, h * 0.5f), "");
@@ -1029,7 +1117,7 @@ public class ShamanGame : MonoBehaviour
         var bar = new Rect(20, h / 20f + 14, w * 0.25f, h / 60f);
         GUI.Box(bar, "");
         GUI.DrawTexture(new Rect(bar.x, bar.y, bar.width * xp / XpPerLevel, bar.height), Texture2D.whiteTexture);
-        GUI.Label(new Rect(20, h - h / 20f, w, h / 22f), "WASD laufen | Shift rennen | E benutzen | I Inventar | Esc Menue | Mausrad/+/- Zoom | Rechte Maustaste drehen | L Level+1 (Test)", new GUIStyle(small) { alignment = TextAnchor.LowerLeft });
+        GUI.Label(new Rect(20, h - h / 20f, w, h / 22f), "WASD laufen | Shift rennen | E benutzen | I Inventar | F3 Uebersicht | Esc Menue | Mausrad/+/- Zoom | Rechte Maustaste drehen | L Level+1 (Test)", new GUIStyle(small) { alignment = TextAnchor.LowerLeft });
         if (invOpen)
         {
             GUI.Box(new Rect(w * 0.3f, h * 0.15f, w * 0.4f, h * 0.65f), "");

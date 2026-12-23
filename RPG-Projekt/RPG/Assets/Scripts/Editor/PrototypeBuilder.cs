@@ -73,6 +73,16 @@ public static class PrototypeBuilder
         Particle("FxSmoke", "fx_smoke", false);
         MakeEmissive("Embers", new Color(1f, 0.32f, 0.06f));
         Tex("Tent", "tent", 1f, Color.white);
+        {   // Landschafts-Material (URP Terrain) und Normalmaps der Bodenschichten
+            string tp = "Assets/Resources/Mats/TerrainLit.mat";
+            var tm = AssetDatabase.LoadAssetAtPath<Material>(tp);
+            if (tm == null) { tm = new Material(Shader.Find("Universal Render Pipeline/Terrain/Lit")); AssetDatabase.CreateAsset(tm, tp); }
+            foreach (var n in new[] { "grass", "mud", "rock", "ground" })
+            {
+                var ni = AssetImporter.GetAtPath("Assets/Resources/Tex/" + n + "_n.jpg") as TextureImporter;
+                if (ni != null && ni.textureType != TextureImporterType.NormalMap) { ni.textureType = TextureImporterType.NormalMap; ni.SaveAndReimport(); }
+            }
+        }
         Tex("Mountain", "rock", 6f, new Color(0.62f, 0.64f, 0.68f));
         { var w = AssetDatabase.LoadAssetAtPath<Material>("Assets/Resources/Mats/Water.mat"); w.SetFloat("_Smoothness", 0.93f); w.SetFloat("_Metallic", 0.1f); EditorUtility.SetDirty(w); }
         AssetDatabase.SaveAssets();
