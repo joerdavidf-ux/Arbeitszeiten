@@ -23,3 +23,7 @@ RPG/Assets/Resources/Nature.meta
 # Gekaufte Asset-Store-Inhalte (Lizenz: nicht weitergeben) - nicht ins oeffentliche Repo
 RPG/Assets/Resources/Anim/
 RPG/Assets/Resources/Anim.meta
+
+# Fertige Figuren aus dem Asset Store (Lizenz: nicht weitergeben) - nur im Spiel-Build
+RPG/Assets/Resources/CharactersLic/
+RPG/Assets/Resources/CharactersLic.meta

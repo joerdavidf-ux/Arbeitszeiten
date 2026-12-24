@@ -151,7 +151,8 @@ public class ShamanGame : MonoBehaviour
     {
         if (figure) Destroy(figure);
         bones.Clear(); restLocal.Clear();
-        var prefab = Resources.Load<GameObject>("Characters/" + ModelName(stage));
+        var prefab = Resources.Load<GameObject>("CharactersLic/" + ModelName(stage));   // fertige Figur (falls vorhanden) bevorzugen
+        if (prefab == null) prefab = Resources.Load<GameObject>("Characters/" + ModelName(stage));
         if (prefab == null) { Debug.LogError("Modell fehlt: " + ModelName(stage)); return; }
         figure = new GameObject("Figur");
         figure.transform.SetParent(parent, false);
@@ -1098,7 +1099,7 @@ public class ShamanGame : MonoBehaviour
         var diagStyle = new GUIStyle(small) { alignment = TextAnchor.LowerRight, fontSize = Mathf.Max(11, h / 70) };
         var rp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline;
         var cams = FindObjectsByType<Camera>(FindObjectsSortMode.None);
-        GUI.Label(new Rect(0, h - h / 12f, w - 10, h / 14f), "VERSION 13 | GPU: " + SystemInfo.graphicsDeviceName + " | API: " + SystemInfo.graphicsDeviceType + " | RP: " + (rp ? rp.name : "KEINE") + " | Qualitaet: " + QualitySettings.names[QualitySettings.GetQualityLevel()] + " | Kameras: " + cams.Length + (cams.Length > 0 ? " (enabled=" + cams[0].enabled + ", Objekte=" + FindObjectsByType<Renderer>(FindObjectsSortMode.None).Length + ")" : ""), diagStyle);
+        GUI.Label(new Rect(0, h - h / 12f, w - 10, h / 14f), "VERSION 14 | GPU: " + SystemInfo.graphicsDeviceName + " | API: " + SystemInfo.graphicsDeviceType + " | RP: " + (rp ? rp.name : "KEINE") + " | Qualitaet: " + QualitySettings.names[QualitySettings.GetQualityLevel()] + " | Kameras: " + cams.Length + (cams.Length > 0 ? " (enabled=" + cams[0].enabled + ", Objekte=" + FindObjectsByType<Renderer>(FindObjectsSortMode.None).Length + ")" : ""), diagStyle);
         if (menuOpen)
         {
             GUI.Box(new Rect(w * 0.35f, h * 0.25f, w * 0.3f, h * 0.5f), "");

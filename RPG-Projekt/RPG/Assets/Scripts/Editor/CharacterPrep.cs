@@ -59,7 +59,7 @@ public static class CharacterPrep
     public static void Process()
     {
         if (Directory.Exists("Assets/Resources/Anim")) { AssetDatabase.Refresh(); MakeController("M"); MakeController("F"); AssetDatabase.SaveAssets(); }
-        foreach (var d in new[] { "Assets/Resources/Characters", "Assets/Resources/Nature" }) { Dir = d; ProcessDir(); }
+        foreach (var d in new[] { "Assets/Resources/Characters", "Assets/Resources/CharactersLic", "Assets/Resources/Nature" }) { Dir = d; ProcessDir(); }
     }
 
     static void ProcessDir()
@@ -119,14 +119,14 @@ public static class CharacterPrep
                 EditorUtility.SetDirty(mat);
                 imp.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), kv.Key), mat);
             }
-            if (Dir.EndsWith("Characters"))
+            if (Dir.Contains("Characters"))
             {
                 imp.animationType = ModelImporterAnimationType.Human;
                 imp.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
                 imp.importAnimation = false;
             }
             imp.SaveAndReimport();
-            if (Dir.EndsWith("Characters"))
+            if (Dir.Contains("Characters"))
             {
                 bool ok = false;
                 foreach (var o in AssetDatabase.LoadAllAssetsAtPath(fbx)) if (o is Avatar av) ok = av.isValid && av.isHuman;
