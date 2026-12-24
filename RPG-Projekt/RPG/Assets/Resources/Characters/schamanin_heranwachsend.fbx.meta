@@ -52,13 +52,58 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: kid_fur_base
+    second: {fileID: 2100000, guid: 24fb1078c44ce9d878f0c7ddedcb70c1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: kid_fur_light
+    second: {fileID: 2100000, guid: 5fef761e17310275aae253a58df893e1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: kid_fur_wolf
+    second: {fileID: 2100000, guid: 98d8b3dbd424c24bfa46c4ef0eff8d2b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: kid_sash
+    second: {fileID: 2100000, guid: fea50bb3a3d15bb65ad60ae68ad2c244, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: kid_tunic
+    second: {fileID: 2100000, guid: d1950d4206ab884ec8d021b3bf34f2f3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: kid_wraps
+    second: {fileID: 2100000, guid: 7d78e3d4641712d2198dc874a588ba05, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: schamanin_heranwachsend.body
     second: {fileID: 2100000, guid: fdca2711ec0828a65b0e1796b5135640, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: schamanin_heranwachsend.culturalibre_hair_01
+    second: {fileID: 2100000, guid: f7a65c129a30ede62aa715b72c58ca3c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: schamanin_heranwachsend.elvs_double_mh_braid
     second: {fileID: 2100000, guid: 34da23d42011f81969ef636852b6c8bb, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: schamanin_heranwachsend.eyebrow001
+    second: {fileID: 2100000, guid: b6972ce75e0476f67894201fb09508d7, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: schamanin_heranwachsend.eyelashes01
+    second: {fileID: 2100000, guid: c9a55086813580fadac95af6c9a07c86, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule

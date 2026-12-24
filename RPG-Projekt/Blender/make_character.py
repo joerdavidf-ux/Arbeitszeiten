@@ -444,8 +444,9 @@ if __name__ == "__main__":
         spec = dict(CHARACTERS[key])
         if stage and STAGES[stage] is not None:
             spec["age"] = STAGES[stage]
-        if stage == "kind" and key in ("schamane", "schamanin"):   # Spielbeginn: normales Stammeskind ohne Ausruestung
+        if stage in ("kind", "heranwachsend") and key in ("schamane", "schamanin"):   # normales Stammeskind ohne Ausruestung
             spec = dict(CHARACTERS["kind_w" if key == "schamanin" else "kind_m"])
+            spec["age"] = STAGES[stage]
         base, rig = build(n, spec)
         export(n, rig)
         print("EXPORTED", n)

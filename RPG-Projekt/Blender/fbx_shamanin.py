@@ -9,7 +9,9 @@ from mathutils import Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import spakona; importlib.reload(spakona)
 
-SRC, OUT, NAME = sys.argv[sys.argv.index("--") + 1:][:3]
+_a = sys.argv[sys.argv.index("--") + 1:]
+SRC, OUT, NAME = _a[:3]
+MODE = _a[3] if len(_a) > 3 else "adult"   # "teen" = schlichte Kleidung ohne Ausruestung
 T = os.path.join(SRC, "Textures")
 fbx = [f for f in os.listdir(os.path.join(SRC, "Models")) if f.lower().endswith(".fbx")][0]
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -85,11 +87,14 @@ sk = np.zeros((S, S, 4)); sk[..., :3] = np.clip(skin_col[None, None, :] * (0.94 
 skimg = bpy.data.images.new("cg_skin_tex", S, S); skimg.pixels = sk.ravel()
 skin_m = tex_mat("cg_skin", skimg, rough=0.55)
 boot_m = tex_mat("cg_boots", alb, (0.55, 0.42, 0.32), rough=0.75)
+pants_m = tex_mat("cg_pants", alb, (0.45, 0.36, 0.28), rough=0.9)   # Jeans -> dunkle Wollhose
 
 for o in meshes:
     nm = o.name
     used = {o.data.materials[p.material_index].name for p in o.data.polygons if o.data.materials}
-    if nm.startswith(("shirt", "pant", "chest")):
+    if MODE == "teen" and nm.startswith("pant"):
+        new = pants_m
+    elif nm.startswith(("shirt", "pant", "chest")):
         new = skin_m
     elif nm.startswith("boot"):
         new = boot_m
@@ -121,39 +126,43 @@ c = spakona.prepare(proxy, rig, [])
 zs = [p.z for p in c.co]
 SC = (max(p.z for o in meshes if o.name.startswith("head") for p in [o.matrix_world @ v.co for v in o.data.vertices]) - c.ground) / 1.8
 print("SC", SC, "ground", c.ground)
-parts = spakona.build_all(c, SC, c.ground)
-# Die Figur hat eigene Haare: zusaetzliche Straehnen/Zoepfe aus spakona wieder weg
-for o in list(bpy.data.objects):
-    if o.name.startswith(("sp_hair_long", "sp_braids")):
-        bpy.data.objects.remove(o, do_unlink=True)
-# Korsett/Oberteil aus dunklem Leder (die Vorlage hatte nur ein Top, das jetzt Haut ist)
-leather = spakona.gmat("cg_corset", "leather_dark", (0.9, 0.85, 0.8), 0.7)
-top = c.bone("neck_01").z - 0.085 * SC
-waist = c.bone("spine_01").z + 0.02 * SC
-cor, _, _ = spakona.ring_surface(c, "cg_corset", top, waist - 0.05 * SC, 14, 44, 0.006 * SC, 0.01 * SC, 0.0, leather, 4, 2, monotone=False)
-spakona.skin(c, cor, no_arms=True, stiff=("spine_02", 0.25))
-# Schulterriemen
-import bmesh
-for side in (-1, 1):
-    bm = bmesh.new(); uv = bm.loops.layers.uv.new()
-    sh = c.bone("clavicle_l" if side > 0 else "clavicle_r")
-    rows = []
-    for k in range(13):
-        a = -math.pi / 2 + k / 12 * math.pi   # vorne -> ueber die Schulter -> hinten
-        y = c.cy + math.sin(a) * 0.0  # Platzhalter
-        ang = -math.pi / 2 + k / 12 * math.pi
-        z0 = top + (sh.z + 0.06 * SC - top) * math.sin(k / 12 * math.pi)
-        R = spakona.env(c, z0, ang if side < 0 else math.pi - ang, 0.006 * SC, no_arms=True)
-        x = sh.x * 0.55 + c.cx * 0.45
-        dir_y = -math.cos(k / 12 * math.pi)
-        rows.append(Vector((x, c.cy + dir_y * max(R * 0.8, 0.02), z0)))
-    vs = [(bm.verts.new(p - Vector((0.015 * SC, 0, 0))), bm.verts.new(p + Vector((0.015 * SC, 0, 0)))) for p in rows]
-    for k in range(12):
-        f = bm.faces.new((vs[k][0], vs[k][1], vs[k + 1][1], vs[k + 1][0]))
-        for lp, (uu, vv) in zip(f.loops, ((0, k / 12), (1, k / 12), (1, (k + 1) / 12), (0, (k + 1) / 12))): lp[uv].uv = (uu, vv)
-    st = spakona.new_obj("cg_strap", bm, [leather]); spakona.skin(c, st, no_arms=False)
-hand = c.bone("hand_r")
-spakona.build_staff(c, SC, hand)
+if MODE == "teen":
+    import kidgear; importlib.reload(kidgear)
+    kidgear.build_kid(c, SC, female=True)
+else:
+    parts = spakona.build_all(c, SC, c.ground)
+    # Die Figur hat eigene Haare: zusaetzliche Straehnen/Zoepfe aus spakona wieder weg
+    for o in list(bpy.data.objects):
+        if o.name.startswith(("sp_hair_long", "sp_braids")):
+            bpy.data.objects.remove(o, do_unlink=True)
+    # Korsett/Oberteil aus dunklem Leder (die Vorlage hatte nur ein Top, das jetzt Haut ist)
+    leather = spakona.gmat("cg_corset", "leather_dark", (0.9, 0.85, 0.8), 0.7)
+    top = c.bone("neck_01").z - 0.085 * SC
+    waist = c.bone("spine_01").z + 0.02 * SC
+    cor, _, _ = spakona.ring_surface(c, "cg_corset", top, waist - 0.05 * SC, 14, 44, 0.006 * SC, 0.01 * SC, 0.0, leather, 4, 2, monotone=False)
+    spakona.skin(c, cor, no_arms=True, stiff=("spine_02", 0.25))
+    # Schulterriemen
+    import bmesh
+    for side in (-1, 1):
+        bm = bmesh.new(); uv = bm.loops.layers.uv.new()
+        sh = c.bone("clavicle_l" if side > 0 else "clavicle_r")
+        rows = []
+        for k in range(13):
+            a = -math.pi / 2 + k / 12 * math.pi   # vorne -> ueber die Schulter -> hinten
+            y = c.cy + math.sin(a) * 0.0  # Platzhalter
+            ang = -math.pi / 2 + k / 12 * math.pi
+            z0 = top + (sh.z + 0.06 * SC - top) * math.sin(k / 12 * math.pi)
+            R = spakona.env(c, z0, ang if side < 0 else math.pi - ang, 0.006 * SC, no_arms=True)
+            x = sh.x * 0.55 + c.cx * 0.45
+            dir_y = -math.cos(k / 12 * math.pi)
+            rows.append(Vector((x, c.cy + dir_y * max(R * 0.8, 0.02), z0)))
+        vs = [(bm.verts.new(p - Vector((0.015 * SC, 0, 0))), bm.verts.new(p + Vector((0.015 * SC, 0, 0)))) for p in rows]
+        for k in range(12):
+            f = bm.faces.new((vs[k][0], vs[k][1], vs[k + 1][1], vs[k + 1][0]))
+            for lp, (uu, vv) in zip(f.loops, ((0, k / 12), (1, k / 12), (1, (k + 1) / 12), (0, (k + 1) / 12))): lp[uv].uv = (uu, vv)
+        st = spakona.new_obj("cg_strap", bm, [leather]); spakona.skin(c, st, no_arms=False)
+    hand = c.bone("hand_r")
+    spakona.build_staff(c, SC, hand)
 bpy.data.objects.remove(proxy, do_unlink=True)
 
 # --- Export: Materialdaten (fuer Unity) + Texturen + FBX/GLB ---
