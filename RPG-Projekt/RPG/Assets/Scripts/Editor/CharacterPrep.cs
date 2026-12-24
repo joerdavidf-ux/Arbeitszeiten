@@ -72,6 +72,21 @@ public static class CharacterPrep
             string model = Path.GetFileName(jsonPath).Replace(".materials.json", "");
             string fbx = Dir + "/" + model + ".fbx";
             var entries = Parse(File.ReadAllText(jsonPath));
+            // Erst alle Textur-Einstellungen (ein Reimport hier verwirft sonst die Material-Zuordnungen des Modells)
+            foreach (var e0 in entries.Values)
+            {
+                if (e0.clip && !string.IsNullOrEmpty(e0.texture))
+                {
+                    var ti0 = AssetImporter.GetAtPath(Dir + "/Textures/" + e0.texture) as TextureImporter;
+                    if (ti0 != null && (!ti0.mipMapsPreserveCoverage || !ti0.alphaIsTransparency))
+                    { ti0.alphaIsTransparency = true; ti0.mipMapsPreserveCoverage = true; ti0.alphaTestReferenceValue = 0.4f; ti0.SaveAndReimport(); }
+                }
+                if (!string.IsNullOrEmpty(e0.normal))
+                {
+                    var ni0 = AssetImporter.GetAtPath(Dir + "/Textures/" + e0.normal) as TextureImporter;
+                    if (ni0 != null && ni0.textureType != TextureImporterType.NormalMap) { ni0.textureType = TextureImporterType.NormalMap; ni0.SaveAndReimport(); }
+                }
+            }
             var imp = AssetImporter.GetAtPath(fbx) as ModelImporter;
             if (imp == null) { Debug.LogWarning("Kein FBX: " + fbx); continue; }
             imp.SearchAndRemapMaterials(ModelImporterMaterialName.BasedOnModelNameAndMaterialName, ModelImporterMaterialSearch.Local);
